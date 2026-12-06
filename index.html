@@ -17,10 +17,7 @@
     <svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg>
   </div>
   <header class="top">
-    <button id="btn-place" class="place" type="button" aria-label="Ort wählen">
-      <span id="place-name">Ort wählen</span>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>
-    </button>
+    <p class="loc-line">Standort: <strong id="place-name">–</strong></p>
     <button id="btn-locate" class="icon-btn" type="button" aria-label="Aktuellen Standort verwenden">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
     </button>
@@ -28,6 +25,10 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg>
     </button>
   </header>
+  <button id="btn-place" class="searchbar" type="button">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></svg>
+    <span>Stadt suchen (z. B. Ludwigsburg, Berlin, München)</span>
+  </button>
 
   <main>
     <section id="empty" class="empty" hidden>
@@ -37,35 +38,32 @@
       <button id="empty-search" class="btn" type="button">Ort suchen</button>
     </section>
 
-    <section id="now" class="now" hidden>
-      <div class="now-main">
-        <span id="cur-icon" class="now-icon" aria-hidden="true"></span>
-        <span id="cur-temp" class="now-temp"></span>
-      </div>
+    <section id="now" class="now" aria-label="Aktuelles Wetter" hidden>
+      <span id="cur-art" class="now-art" aria-hidden="true"></span>
+      <h1 id="cur-place" class="now-place"></h1>
+      <p id="cur-temp" class="now-temp"></p>
       <p id="cur-text" class="now-text"></p>
+      <div id="cur-stats" class="stats"></div>
     </section>
-    <div id="cur-stats" class="stats" hidden></div>
 
     <section id="notices" class="notices" aria-label="Hinweise und Warnungen" hidden></section>
 
     <p id="status" class="status" role="status" aria-live="polite"></p>
 
-    <nav id="tabs" class="tabs" role="tablist" hidden>
-      <button type="button" role="tab" data-view="hours">
-        <span class="pill" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
-        Tagesablauf
-      </button>
-      <button type="button" role="tab" data-view="d7">
-        <span class="pill" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span>
-        7 Tage
-      </button>
-      <button type="button" role="tab" data-view="d15">
-        <span class="pill" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M7.5 14h.01M12 14h.01M16.5 14h.01M7.5 17.5h.01M12 17.5h.01"/></svg></span>
-        15 Tage
-      </button>
-    </nav>
+    <section id="day" class="sec" aria-labelledby="day-title" hidden>
+      <h2 id="day-title" class="sec-title">Tagesablauf</h2>
+      <div id="day-panel"></div>
+    </section>
 
-    <section id="panel" class="panel" role="tabpanel"></section>
+    <section id="week" class="sec week" aria-labelledby="week-title" hidden>
+      <h2 id="week-title" class="sec-title">Wochenablauf im Überblick</h2>
+      <div class="seg" role="tablist" aria-label="Zeitraum">
+        <button type="button" role="tab" data-view="d3" aria-controls="week-panel">3 Tage</button>
+        <button type="button" role="tab" data-view="d7" aria-controls="week-panel">7 Tage</button>
+        <button type="button" role="tab" data-view="d15" aria-controls="week-panel">15 Tage</button>
+      </div>
+      <div id="week-panel" role="tabpanel" aria-labelledby="week-title"></div>
+    </section>
   </main>
 
   <footer class="foot">

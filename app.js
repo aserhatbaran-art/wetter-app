@@ -23,7 +23,7 @@ const state = {
   data: null,                     // Open-Meteo-Antwort
   fetchedAt: 0,
   offline: false,
-  view: ['hours', 'd7', 'd15'].includes(store.get(K.view)) ? store.get(K.view) : 'hours',
+  view: ['d3', 'd7', 'd15'].includes(store.get(K.view)) ? store.get(K.view) : 'd3',
   day: null,                      // 'YYYY-MM-DD' für Tagesablauf eines bestimmten Tages
   loading: false,
   warnings: [],                   // amtliche DWD-Warnungen für den Ort
@@ -56,7 +56,6 @@ function sv(tag, attrs = {}, cls) {
   if (cls) e.setAttribute('class', cls);
   return e;
 }
-function svText(attrs, cls, text) { const t = sv('text', attrs, cls); t.textContent = text; return t; }
 const CLOUD = 'M10 25h13a5 5 0 0 0 1-9.9 7 7 0 0 0-13.4 1.6A4.2 4.2 0 0 0 10 25z';
 const MOON = 'M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z';
 
@@ -508,95 +507,9 @@ function summary(d, idx, dayMode) {
   return parts.join(' ');
 }
 
-/* ---------- Diagramm ---------- */
-// Temperaturfarben (Diagramm und Tagesbalken): bis T_KALT rein blau, ab T_WARM rein orange, dazwischen Übergang
+/* ---------- Temperaturfarben ---------- */
+// Tagesbalken: bis T_KALT rein blau, ab T_WARM rein orange, dazwischen Übergang
 const T_KALT = 5, T_WARM = 18;
-
-function chart(d, idx, dayMode) {
-  const h = d.hourly;
-  const n = idx.length;
-  const mms = idx.map((i) => h.precipitation?.[i] ?? 0);
-  const rain = mms.some((v) => v >= 0.1);
-  // Ohne Niederschlag entfällt die Balkenzone, das Diagramm wird flacher.
-  const W = 360, pl = 8, pr = 8, tTop = 28, tBot = 94, pTop = 108, pBot = rain ? 142 : 104, H = pBot + 30;
-  const cw = (W - pl - pr) / n;
-  const X = (k) => pl + (k + 0.5) * cw;
-
-  const temps = idx.map((i) => h.temperature_2m[i]);
-  const feels = idx.map((i) => h.apparent_temperature?.[i] ?? null);
-  // „Jetzt“ zeigt wie der Kopfbereich den aktuellen 15-Minuten-Wert statt der vollen Stunde
-  if (!dayMode && d.current) {
-    if (d.current.temperature_2m != null) temps[0] = d.current.temperature_2m;
-    if (d.current.apparent_temperature != null) feels[0] = d.current.apparent_temperature;
-  }
-  const valid = temps.concat(feels).filter((v) => v != null);
-  const tmin = Math.min(...valid), tmax = Math.max(...valid);
-  const range = Math.max(tmax - tmin, 4);
-  const lo = (tmin + tmax) / 2 - range / 2;
-  const Y = (v) => tBot - ((v - lo) / range) * (tBot - tTop);
-
-  const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img' }, 'chart');
-  svg.setAttribute('aria-label', `Temperaturverlauf zwischen ${deg(tmin)} und ${deg(tmax)}`);
-
-  // Nachtstunden hinterlegen
-  for (let k = 0; k < n;) {
-    if (h.is_day[idx[k]]) { k++; continue; }
-    let e = k;
-    while (e + 1 < n && !h.is_day[idx[e + 1]]) e++;
-    svg.append(sv('rect', { x: pl + k * cw, y: 0, width: (e - k + 1) * cw, height: pBot, rx: 4 }, 'ch-night'));
-    k = e + 1;
-  }
-
-  // Niederschlagsbalken (mm), blass bei geringer Wahrscheinlichkeit
-  const pmax = Math.max(2, ...mms);
-  if (rain) svg.append(svText({ x: pl + 2, y: pTop - 3 }, 'ch-lbl', `Niederschlag (max. ${mm1(Math.max(...mms))} mm/h)`));
-  mms.forEach((v, k) => {
-    if (v < 0.1) return;
-    const bh = Math.max(2, (v / pmax) * (pBot - pTop));
-    const prob = h.precipitation_probability?.[idx[k]];
-    svg.append(sv('rect', { x: X(k) - cw * 0.34, y: pBot - bh, width: cw * 0.68, height: bh, rx: 1.5 },
-      prob != null && prob < 40 ? 'ch-bar low' : 'ch-bar'));
-  });
-  svg.append(sv('line', { x1: pl, y1: pBot + 0.5, x2: W - pr, y2: pBot + 0.5 }, 'ch-axis'));
-
-  // Temperaturlinie (durchgezogen) und gefühlte Temperatur (gestrichelt)
-  const line = (vals) => {
-    let path = '', pen = false;
-    vals.forEach((v, k) => {
-      if (v == null) { pen = false; return; }
-      path += `${pen ? 'L' : 'M'}${X(k).toFixed(1)} ${Y(v).toFixed(1)}`;
-      pen = true;
-    });
-    return path;
-  };
-  // Farbe nach Temperatur (absolut): bis T_KALT blau, ab T_WARM orange
-  const grad = sv('linearGradient', { id: 'ch-temp', gradientUnits: 'userSpaceOnUse', x1: 0, x2: 0, y1: Y(T_WARM), y2: Y(T_KALT) });
-  grad.append(sv('stop', { offset: 0 }, 'st-warm'), sv('stop', { offset: 0.5 }, 'st-mid'), sv('stop', { offset: 1 }, 'st-kalt'));
-  const defs = sv('defs');
-  defs.append(grad);
-  svg.append(defs);
-  const tColor = 'url(#ch-temp)';
-  if (feels.some((v) => v != null)) {
-    svg.append(sv('path', { d: line(feels), stroke: tColor }, 'ch-feel'));
-    svg.append(svText({ x: W - pr - 2, y: 11 }, 'ch-lbl end', '— Temperatur   - - gefühlt'));
-  }
-  svg.append(sv('path', { d: line(temps), stroke: tColor }, 'ch-line'));
-
-  // Beschriftung alle 3 Stunden
-  temps.forEach((v, k) => {
-    if (k % 3 !== 0) return;
-    if (v != null) {
-      svg.append(sv('circle', { cx: X(k), cy: Y(v), r: 2.6, fill: tColor }, 'ch-dot'));
-      svg.append(svText({ x: X(k), y: Y(v) - 7 }, 'ch-t', deg(v)));
-    }
-    const lbl = k === 0 && !dayMode ? 'Jetzt' : hhmm(h.time[idx[k]]);
-    svg.append(svText({ x: X(k), y: H - 8 }, 'ch-x', lbl));
-  });
-
-  const wrap = el('div', 'chart-wrap');
-  wrap.append(svg);
-  return wrap;
-}
 
 /* ---------- Rendering ---------- */
 function setStatus(text, warn = false) {
@@ -608,12 +521,10 @@ function setStatus(text, warn = false) {
 function render() {
   const has = !!state.loc;
   $('#empty').hidden = has;
-  $('#place-name').textContent = has ? state.loc.name : 'Ort wählen';
+  $('#place-name').textContent = has ? state.loc.name : '–';
   const d = state.data;
-  $('#now').hidden = !d;
-  $('#cur-stats').hidden = !d;
-  $('#tabs').hidden = !d;
-  if (!d) { $('#panel').replaceChildren(); $('#notices').hidden = true; return; }
+  for (const id of ['#now', '#day', '#week']) $(id).hidden = !d;
+  if (!d) { $('#day-panel').replaceChildren(); $('#week-panel').replaceChildren(); $('#notices').hidden = true; return; }
 
   renderCurrent(d);
   renderNotices(d);
@@ -621,19 +532,22 @@ function render() {
   if (state.offline) setStatus(`Offline – zeige Daten vom ${stamp}`, true);
   else setStatus(`Aktualisiert ${fmtTime.format(new Date(state.fetchedAt))}${state.loc.sub ? ' · ' + state.loc.sub : ''}`);
 
-  document.querySelectorAll('.tabs button').forEach((b) => {
-    b.setAttribute('aria-selected', String(b.dataset.view === state.view));
-  });
-  if (state.view === 'hours') renderHours(d);
-  else renderDays(d, state.view === 'd7' ? 7 : 15);
+  renderDayPart(d);
+  renderWeek(d);
 }
 
 function renderCurrent(d) {
   const c = d.current;
-  const ti = todayIndex(d);
-  $('#cur-icon').replaceChildren(icon(c.weather_code, c.is_day, true));
+  $('#cur-place').textContent = state.loc.name;
+  // Wetterillustration als Hintergrund der Karte (passend zum aktuellen Wetter, Tag/Nacht)
+  const art = icon(c.weather_code, c.is_day);
+  art.setAttribute('class', 'wi art');
+  $('#cur-art').replaceChildren(art);
   $('#cur-temp').textContent = deg(c.temperature_2m);
-  $('#cur-text').textContent = `${wxText(c.weather_code)} · ${deg(d.daily.temperature_2m_max[ti])} / ${deg(d.daily.temperature_2m_min[ti])}`;
+  $('#cur-text').textContent = `${wxText(c.weather_code)} · Gefühlt ${deg(c.apparent_temperature)}`;
+  // Niederschlagswahrscheinlichkeit der laufenden Stunde (Stundenwert gilt für die VORANGEHENDE Stunde → nächster Zeitstempel)
+  const hi = nowHourIndex(d) + 1;
+  const prob = d.hourly.precipitation_probability?.[hi];
   const stat = (lbl, val, sub) => {
     const s = el('div', 'stat');
     s.append(el('span', 'lbl', lbl), el('span', 'val', val));
@@ -641,9 +555,9 @@ function renderCurrent(d) {
     return s;
   };
   $('#cur-stats').replaceChildren(
-    stat('Gefühlt', deg(c.apparent_temperature)),
     stat('Wind', `${r0(c.wind_speed_10m)} km/h`, c.wind_gusts_10m >= 40 ? `Böen ${r0(c.wind_gusts_10m)} km/h` : null),
-    stat('Feuchte', `${r0(c.relative_humidity_2m)} %`),
+    stat('Luftfeuchte', `${r0(c.relative_humidity_2m)} %`),
+    stat('Niederschlag', prob != null ? `${r0(prob)} %` : '–'),
   );
 }
 
@@ -789,15 +703,8 @@ function renderNotices(d) {
   box.hidden = !out.length;
 }
 
-function precipText(prob, mm) {
-  const parts = [];
-  const wetMm = mm != null && mm >= 0.1;
-  if (prob != null && (prob >= 20 || (wetMm && prob > 0))) parts.push(`${Math.round(prob)} %`);
-  if (wetMm) parts.push(`${mm1(mm)} mm`);
-  return parts.join(' · ');
-}
-
-function renderHours(d) {
+/* ---------- Tagesablauf: Stundenstreifen, Zusammenfassung, Diagramm ---------- */
+function renderDayPart(d) {
   const h = d.hourly;
   let start, title, sub = '';
   if (state.day) {
@@ -814,9 +721,9 @@ function renderHours(d) {
   const idx = [];
   for (let i = Math.max(start, 0); start >= 0 && i < Math.min(start + 24, h.time.length); i++) idx.push(i);
 
-  const head = el('div', 'panel-head');
+  const head = el('div', 'sec-sub');
   const ht = el('div');
-  ht.append(el('h2', null, title), el('small', null, sub));
+  ht.append(el('strong', null, title), el('small', null, sub));
   head.append(ht);
   if (state.day) {
     const back = el('button', 'chip', 'Jetzt');
@@ -826,57 +733,38 @@ function renderHours(d) {
   }
 
   if (!idx.length) {
-    $('#panel').replaceChildren(head, el('p', 'note', 'Keine Stundenwerte für diesen Tag.'));
+    $('#day-panel').replaceChildren(head, el('p', 'note', 'Keine Stundenwerte für diesen Tag.'));
     return;
   }
 
-  const ul = el('ul', 'list');
-  let lastDate = null;
+  // Streifen in 3-Stunden-Schritten; erste Karte ohne Tagesauswahl = „Jetzt“ mit Werten aus current
+  const strip = el('ul', 'strip');
   idx.forEach((i, k) => {
-    const date = h.time[i].slice(0, 10);
-    if (!state.day && lastDate && date !== lastDate) ul.append(el('li', 'sep', `${dayLabel(d, date)}, ${fmtDm.format(parseDay(date))}`));
-    lastDate = date;
-    const li = el('li', 'hour');
-    // Erste Zeile ohne Tagesauswahl = „Jetzt“: Werte aus current wie im Kopfbereich (Niederschlag bleibt stündlich)
+    if (k % 3) return;
     const now = k === 0 && !state.day ? d.current : null;
     const pick = (key) => now?.[key] ?? h[key]?.[i];
-    const temp = pick('temperature_2m'), code = pick('weather_code');
-    const feel = pick('apparent_temperature');
-    li.setAttribute('aria-label', `${now ? 'Jetzt' : `${hhmm(h.time[i])} Uhr`}, ${wxText(code)}, ${deg(temp)}` +
-      (feel != null ? `, gefühlt ${deg(feel)}` : ''));
-    const tmp = el('span', 'tmp', deg(temp));
-    if (feel != null) tmp.append(el('small', null, `gef. ${deg(feel)}`));
+    const li = el('li', now ? 'slot cur' : 'slot');
     const ic = el('span', 'i');
-    ic.append(icon(code, pick('is_day')));
-    li.append(
-      el('span', 't', now ? 'Jetzt' : hhmm(h.time[i])),
-      ic,
-      tmp,
-      el('span', 'p', precipText(h.precipitation_probability?.[i], h.precipitation?.[i])),
-      el('span', 'w', `${r0(pick('wind_speed_10m'))} km/h`),
-    );
-    ul.append(li);
+    ic.append(icon(pick('weather_code'), pick('is_day')));
+    li.append(el('span', 't', now ? 'Jetzt' : hhmm(h.time[i])), ic, el('span', 'tmp', deg(pick('temperature_2m'))));
+    strip.append(li);
   });
 
-  const parts = [head, el('p', 'summary', summary(d, idx, !!state.day)), chart(d, idx, !!state.day)];
-  if (!state.day) {
-    // Startansicht: nach dem Tagesablauf die nächsten Tage, danach die Stundenliste
-    const days = dayList(d, 7, 'Nächste 7 Tage');
-    days[0].classList.add('sub');
-    const hh = el('div', 'panel-head sub');
-    hh.append(el('h2', null, 'Stündlich'));
-    parts.push(...days, hh);
-  }
-  parts.push(ul);
-  $('#panel').replaceChildren(...parts);
+  $('#day-panel').replaceChildren(head, strip, el('p', 'summary', summary(d, idx, !!state.day)));
 }
 
-function renderDays(d, n) {
-  $('#panel').replaceChildren(...dayList(d, n));
+/* ---------- Wochenablauf: 3, 7 oder 15 Tage ---------- */
+const VIEW_DAYS = { d3: 3, d7: 7, d15: 15 };
+
+function renderWeek(d) {
+  document.querySelectorAll('.seg button').forEach((b) => {
+    b.setAttribute('aria-selected', String(b.dataset.view === state.view));
+  });
+  $('#week-panel').replaceChildren(...dayList(d, VIEW_DAYS[state.view] || 3));
 }
 
-/** Tagesliste mit Kopf und Hinweis als Elementliste (für 7/15 Tage und die Startansicht). */
-function dayList(d, n, title) {
+/** Tagesliste (Zeilen als Karten) mit Trendhinweis ab Tag 8. */
+function dayList(d, n) {
   const dl = d.daily;
   const from = todayIndex(d);
   const to = Math.min(from + n, dl.time.length);
@@ -890,13 +778,9 @@ function dayList(d, n, title) {
   const pct = (t) => `${(((t - lo) / span) * 100).toFixed(1)}%`;
 
   const out = [];
-  const head = el('div', 'panel-head');
-  head.append(el('h2', null, title || `${to - from} Tage`), el('small', null, 'Tippen für Tagesablauf'));
-  out.push(head);
-  out.push(el('p', 'note', 'Kleine graue Zahlen: gefühlte Temperatur.' +
-    (n > 7 ? ' Ab Tag 8 ist die Vorhersage nur ein Trend und deutlich unsicherer.' : '')));
+  if (n > 7) out.push(el('p', 'note', 'Ab Tag 8 ist die Vorhersage nur ein Trend und deutlich unsicherer.'));
 
-  const ul = el('ul', 'list');
+  const ul = el('ul', 'days');
   ul.style.setProperty('--t-kalt', pct(T_KALT));
   ul.style.setProperty('--t-warm', pct(T_WARM));
   for (let i = from; i < to; i++) {
@@ -905,20 +789,23 @@ function dayList(d, n, title) {
     const fmn = dl.apparent_temperature_min?.[i], fmx = dl.apparent_temperature_max?.[i];
     const prob = dl.precipitation_probability_max?.[i];
     const sum = dl.precipitation_sum?.[i] ?? 0;
-    const btn = el('button', 'day' + (i - from >= 7 ? ' trend' : ''));
+    const sel = state.day === iso;
+    const btn = el('button', 'day' + (i - from >= 7 ? ' trend' : '') + (sel ? ' sel' : ''));
     btn.type = 'button';
+    btn.setAttribute('aria-pressed', String(sel));
     btn.setAttribute('aria-label', `${fmtLong.format(parseDay(iso))}: ${wxText(dl.weather_code[i])}, ${deg(mn)} bis ${deg(mx)}` +
       (fmn != null && fmx != null ? `, gefühlt ${deg(fmn)} bis ${deg(fmx)}` : '') +
-      (sum >= 0.1 ? `, ${mm1(sum)} mm Niederschlag` : ''));
+      (prob != null ? `, Regenwahrscheinlichkeit ${Math.round(prob)} %` : '') +
+      (sum >= 0.1 ? `, ${mm1(sum)} mm Niederschlag` : '') + '. Tippen für Tagesablauf');
 
     const dd = el('span', 'd', dayLabel(d, iso));
     dd.append(el('small', null, fmtDm.format(parseDay(iso))));
     const ic = el('span', 'i');
     ic.append(icon(dl.weather_code[i]));
     const p = el('span', 'p');
-    if (sum >= 0.1 || (prob ?? 0) >= 20) {
-      p.textContent = prob != null ? `${Math.round(prob)} %` : '';
-      if (sum >= 0.1) p.append(el('small', null, `${mm1(sum)} mm`));
+    if (prob != null) {
+      p.append(sv('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, 'drop'), `${Math.round(prob)} %`);
+      p.firstChild.append(sv('path', { d: 'M12 3c-3 4.5-6.5 7.7-6.5 11.3a6.5 6.5 0 0 0 13 0C18.5 10.7 15 7.5 12 3z' }));
     }
     const bar = el('span', 'bar');
     const fill = el('span');
@@ -933,15 +820,13 @@ function dayList(d, n, title) {
       fill.append(grad);
     }
     bar.append(fill);
-    const loEl = el('span', 'lo', deg(mn));
-    const hiEl = el('span', 'hi', deg(mx));
-    if (fmn != null) loEl.append(el('small', null, deg(fmn)));
-    if (fmx != null) hiEl.append(el('small', null, deg(fmx)));
-    btn.append(dd, ic, p, loEl, bar, hiEl);
+    const tt = el('span', 'tt');
+    tt.append(el('span', 'lo', deg(mn)), ' / ', el('span', 'hi', deg(mx)));
+    btn.append(dd, ic, p, bar, tt);
     btn.addEventListener('click', () => {
-      state.day = i === from ? null : iso;
-      setView('hours');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      state.day = i === from || sel ? null : iso;
+      render();
+      $('#day').scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
     const li = el('li');
     li.append(btn);
@@ -1032,8 +917,7 @@ function init() {
     const q = e.target.value.trim();
     searchTimer = setTimeout(() => doSearch(q), 300);
   });
-  document.querySelectorAll('.tabs button').forEach((b) =>
-    b.addEventListener('click', () => { if (b.dataset.view !== 'hours') state.day = null; setView(b.dataset.view); }));
+  document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
