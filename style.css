@@ -96,10 +96,22 @@ button svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke
 .icon-btn { flex: none; width: var(--touch); height: var(--touch); display: grid; place-items: center; background: none; border: 0; border-radius: 50%; color: var(--text); }
 .icon-btn:active { background: var(--hintergrund-alt); color: var(--ueberschrift); }
 .spin svg { animation: spin .8s linear infinite; }
-.searchbar { display: flex; align-items: center; gap: var(--s1); width: 100%; min-height: var(--touch); margin: var(--s1) 0 var(--s2); padding: 0 var(--s2); border: 1px solid var(--rahmen); border-radius: var(--r); background: var(--hintergrund); color: var(--text); text-align: left; }
+.searchbar { display: flex; align-items: center; gap: var(--s1); width: 100%; min-height: var(--touch); margin: var(--s1) 0 0; padding: 0 var(--s2); border: 1px solid var(--rahmen); border-radius: var(--r); background: var(--hintergrund); color: var(--text); text-align: left; }
 .searchbar span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .searchbar svg { flex: none; width: 20px; height: 20px; color: var(--primaer-text); }
 .searchbar:active { background: var(--toenung); }
+
+/* Tabs unter dem Suchfeld, bleiben beim Scrollen oben stehen */
+.tabs {
+  position: sticky; top: 0; z-index: 4;
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+  margin: 0 calc(-1 * var(--s2)); padding: var(--s1) var(--s2);
+  background: var(--hintergrund);
+}
+.tabs button { min-height: 40px; border: 1px solid var(--rahmen); border-radius: var(--pill); background: var(--hintergrund); color: var(--ueberschrift); font-weight: 700; }
+.tabs button[aria-selected="true"] { background: var(--primaer-text); border-color: var(--primaer-text); color: var(--auf-primaer-text); }
+.tabs button:active { background: var(--toenung); }
+.tabs button[aria-selected="true"]:active { background: var(--primaer-text); }
 
 /* Ziehen zum Aktualisieren */
 html, body { overscroll-behavior-y: contain; } /* Browser-eigenes Pull-to-Refresh im Tab unterdrücken */
@@ -126,6 +138,8 @@ html, body { overscroll-behavior-y: contain; } /* Browser-eigenes Pull-to-Refres
 .now-place { margin: 0; font-size: var(--fs-h); font-weight: 700; line-height: 1.15; overflow-wrap: anywhere; }
 .now-temp { margin: var(--s1) 0 0; font-size: calc(var(--fs-display) * 2.5); font-weight: 700; line-height: 1.05; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .now-text { margin: var(--s1) 0 0; color: var(--akzent-text); font-size: var(--fs-title); font-weight: 600; line-height: 1.25; }
+.now-range { margin: 4px 0 0; color: var(--text); font-variant-numeric: tabular-nums; }
+.now-range:empty { display: none; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr)); gap: var(--s1); margin-top: var(--s2); padding-top: var(--s2); border-top: 1px solid var(--rahmen); }
 .stat .lbl { display: block; color: var(--text); font-size: var(--fs-label); line-height: 1.3; }
 .stat .val { display: block; font-size: var(--fs-title); font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums; }
@@ -147,7 +161,7 @@ html, body { overscroll-behavior-y: contain; } /* Browser-eigenes Pull-to-Refres
 .lvl-3 { border-left-color: var(--dwd-3); }
 .lvl-4 { border-left-color: var(--dwd-4); }
 
-.status { min-height: 1.3em; margin: var(--s1) 0; color: var(--text); font-size: var(--fs-small); line-height: 1.3; }
+.status { min-height: 1.3em; margin: 4px 0 var(--s1); color: var(--text); font-size: var(--fs-small); line-height: 1.3; }
 .status.warn { color: var(--ueberschrift); font-weight: 600; }
 .status.warn::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: var(--s1); border-radius: 50%; background: var(--sekundaer); vertical-align: middle; }
 
@@ -180,14 +194,10 @@ html, body { overscroll-behavior-y: contain; } /* Browser-eigenes Pull-to-Refres
 .slot .tmp { font-weight: 700; font-variant-numeric: tabular-nums; }
 .slot.cur { background: var(--toenung); border-color: var(--primaer); }
 
-/* Wochenablauf: Fläche mit Segmenten und Tageskarten */
+/* Tagesliste (7/15 Tage): Fläche mit Tageskarten */
 .week { padding: var(--s2); background: var(--hintergrund-alt); border: 1px solid var(--rahmen); border-radius: var(--r); }
-.week .sec-title { margin-bottom: var(--s2); }
-.seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-bottom: var(--s2); padding: 4px; background: var(--rahmen); border-radius: var(--pill); }
-.seg button { min-height: 40px; border: 0; border-radius: var(--pill); background: none; color: var(--ueberschrift); font-weight: 700; }
-.seg button[aria-selected="true"] { background: var(--primaer-text); color: var(--auf-primaer-text); }
 
-.days { display: grid; gap: var(--s1); list-style: none; margin: 0; padding: 0; container-type: inline-size; }
+.days { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s1); list-style: none; margin: 0; padding: 0; container-type: inline-size; }
 .day {
   display: grid; grid-template-columns: 3.6em 2em 3.4em minmax(1.5rem, 1fr) auto; grid-template-areas: "d i p bar tt";
   align-items: center; gap: var(--s1);
@@ -201,6 +211,10 @@ html, body { overscroll-behavior-y: contain; } /* Browser-eigenes Pull-to-Refres
 }
 .day:active { background: var(--toenung); }
 .day.sel { background: var(--toenung); border-color: var(--primaer); }
+.days > li { scroll-margin: 64px 0 var(--s2); } /* nicht unter den angehefteten Tabs verschwinden */
+/* Aufgeklappter Tagesablauf unter der Tageskarte */
+.day-detail { margin-top: 4px; padding: 12px 12px 0; background: var(--hintergrund); border: 1px solid var(--rahmen); border-radius: var(--r); }
+.day-detail .strip { margin: 0 -12px var(--s2); padding: 0 12px 2px; scroll-padding: 0 12px; }
 .day .d { font-weight: 700; line-height: 1.15; }
 .day .d small { display: block; color: var(--text); font-size: var(--fs-small); font-weight: 400; }
 .day .i { display: flex; justify-content: center; }

@@ -8,7 +8,8 @@ const API_WARN = 'https://maps.dwd.de/geoserver/dwd/ows';
 const STALE_MS = 10 * 60 * 1000;   // ab diesem Alter wird neu geladen
 const TIMEOUT_MS = 10000;
 const WARN_TIMEOUT_MS = 25000;
-const K = { loc: 'wx.loc', data: 'wx.data', recent: 'wx.recent', view: 'wx.view' };
+const RESUME_TODAY_MS = 60 * 1000; // so lange im Hintergrund → beim Zurückkehren wieder Tab „Heute“
+const K = { loc: 'wx.loc', data: 'wx.data', recent: 'wx.recent' };
 // Erhöhen, wenn sich Abruf oder Modellwahl ändert: alte gespeicherte Wetterdaten werden dann verworfen.
 const DATA_V = 4;
 
@@ -23,8 +24,8 @@ const state = {
   data: null,                     // Open-Meteo-Antwort
   fetchedAt: 0,
   offline: false,
-  view: ['d3', 'd7', 'd15'].includes(store.get(K.view)) ? store.get(K.view) : 'd3',
-  day: null,                      // 'YYYY-MM-DD' für Tagesablauf eines bestimmten Tages
+  view: 'today',                  // Start immer im Tab „Heute“; sonst 'd7' oder 'd15'
+  day: null,                      // 'YYYY-MM-DD' des aufgeklappten Tages in der Tagesliste
   loading: false,
   warnings: [],                   // amtliche DWD-Warnungen für den Ort
   warnFailed: false,              // letzter Warnungsabruf fehlgeschlagen
@@ -404,7 +405,7 @@ function setLoc(loc) {
   state.loc = loc;
   store.set(K.loc, loc);
   if (!loc.gps) addRecent(loc);
-  if (changed) { state.data = null; state.fetchedAt = 0; state.day = null; state.warnings = []; state.warnFailed = false; state.warnAt = 0; }
+  if (changed) { state.data = null; state.fetchedAt = 0; state.view = 'today'; state.day = null; state.warnings = []; state.warnFailed = false; state.warnAt = 0; }
   render();
   refresh(true);
 }
@@ -523,8 +524,16 @@ function render() {
   $('#empty').hidden = has;
   $('#place-name').textContent = has ? state.loc.name : '–';
   const d = state.data;
-  for (const id of ['#now', '#day', '#week']) $(id).hidden = !d;
-  if (!d) { $('#day-panel').replaceChildren(); $('#week-panel').replaceChildren(); $('#notices').hidden = true; return; }
+  $('#tabs').hidden = !d;
+  renderTabs();
+  if (!d) {
+    $('#panel-today').hidden = true;
+    $('#panel-list').hidden = true;
+    $('#day-panel').replaceChildren();
+    $('#panel-list').replaceChildren();
+    $('#notices').hidden = true;
+    return;
+  }
 
   renderCurrent(d);
   renderNotices(d);
@@ -532,8 +541,63 @@ function render() {
   if (state.offline) setStatus(`Offline – zeige Daten vom ${stamp}`, true);
   else setStatus(`Aktualisiert ${fmtTime.format(new Date(state.fetchedAt))}${state.loc.sub ? ' · ' + state.loc.sub : ''}`);
 
-  renderDayPart(d);
-  renderWeek(d);
+  renderToday(d);
+  renderList(d);
+}
+
+/* ---------- Tabs: Heute | 7 Tage | 15 Tage ---------- */
+const VIEW_DAYS = { d7: 7, d15: 15 };
+
+function renderTabs() {
+  const today = state.view === 'today';
+  document.querySelectorAll('.tabs [role="tab"]').forEach((b) => {
+    const sel = b.dataset.view === state.view;
+    b.setAttribute('aria-selected', String(sel));
+    b.tabIndex = sel ? 0 : -1;
+  });
+  const has = !!state.data;
+  $('#panel-today').hidden = !has || !today;
+  $('#panel-list').hidden = !has || today;
+  if (!today) $('#panel-list').setAttribute('aria-labelledby', `tab-${state.view}`);
+}
+
+function setView(v) {
+  if (v !== 'today' && !VIEW_DAYS[v]) return;
+  if (v === state.view) return;
+  // Tabs angeheftet (Seite weit gescrollt) → an den Anfang, damit der neue Inhalt oben beginnt.
+  // Vor render() prüfen: danach ist die Seite evtl. kürzer und die Scrollposition schon verschoben.
+  const stuck = $('#tabs').getBoundingClientRect().top <= 1;
+  state.view = v;
+  state.day = null;
+  render();
+  if (stuck) window.scrollTo({ top: 0 });
+}
+
+/** Zurück zum Standard-Tab „Heute“ (Start, Ortswechsel, Rückkehr aus dem Hintergrund). */
+function resetToToday() {
+  if (state.view === 'today' && !state.day) return;
+  state.view = 'today';
+  state.day = null;
+  render();
+  window.scrollTo({ top: 0 });
+}
+
+function initTabs() {
+  const tabs = [...document.querySelectorAll('.tabs [role="tab"]')];
+  tabs.forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
+  // Pfeiltasten wechseln zwischen den Tabs (WAI-ARIA-Tabmuster)
+  $('#tabs').addEventListener('keydown', (e) => {
+    const i = tabs.findIndex((b) => b.dataset.view === state.view);
+    let j = null;
+    if (e.key === 'ArrowRight') j = (i + 1) % tabs.length;
+    else if (e.key === 'ArrowLeft') j = (i - 1 + tabs.length) % tabs.length;
+    else if (e.key === 'Home') j = 0;
+    else if (e.key === 'End') j = tabs.length - 1;
+    if (j == null) return;
+    e.preventDefault();
+    setView(tabs[j].dataset.view);
+    tabs[j].focus();
+  });
 }
 
 function renderCurrent(d) {
@@ -545,6 +609,9 @@ function renderCurrent(d) {
   $('#cur-art').replaceChildren(art);
   $('#cur-temp').textContent = deg(c.temperature_2m);
   $('#cur-text').textContent = `${wxText(c.weather_code)} · Gefühlt ${deg(c.apparent_temperature)}`;
+  const ti = todayIndex(d);
+  const mx = d.daily.temperature_2m_max?.[ti], mn = d.daily.temperature_2m_min?.[ti];
+  $('#cur-range').textContent = mx != null && mn != null ? `Heute max. ${deg(mx)} · min. ${deg(mn)}` : '';
   // Niederschlagswahrscheinlichkeit der laufenden Stunde (Stundenwert gilt für die VORANGEHENDE Stunde → nächster Zeitstempel)
   const hi = nowHourIndex(d) + 1;
   const prob = d.hourly.precipitation_probability?.[hi];
@@ -703,45 +770,29 @@ function renderNotices(d) {
   box.hidden = !out.length;
 }
 
-/* ---------- Tagesablauf: Stundenstreifen, Zusammenfassung, Diagramm ---------- */
-function renderDayPart(d) {
-  const h = d.hourly;
-  let start, title, sub = '';
-  if (state.day) {
-    start = h.time.findIndex((t) => t.startsWith(state.day));
-    const di = d.daily.time.indexOf(state.day);
-    title = fmtLong.format(parseDay(state.day));
-    if (di >= 0) sub = `Sonne ${hhmm(d.daily.sunrise[di])} – ${hhmm(d.daily.sunset[di])}`;
-  } else {
-    start = nowHourIndex(d);
-    title = 'Nächste 24 Stunden';
-    const ti = todayIndex(d);
-    sub = `Sonne ${hhmm(d.daily.sunrise[ti])} – ${hhmm(d.daily.sunset[ti])}`;
-  }
-  const idx = [];
-  for (let i = Math.max(start, 0); start >= 0 && i < Math.min(start + 24, h.time.length); i++) idx.push(i);
-
+/* ---------- Tagesablauf: Stundenstreifen und Zusammenfassung ---------- */
+/** Kopfzeile mit Titel und Sonnenzeiten. */
+function dayHead(title, sub) {
   const head = el('div', 'sec-sub');
   const ht = el('div');
   ht.append(el('strong', null, title), el('small', null, sub));
   head.append(ht);
-  if (state.day) {
-    const back = el('button', 'chip', 'Jetzt');
-    back.type = 'button';
-    back.addEventListener('click', () => { state.day = null; render(); });
-    head.append(back);
-  }
+  return head;
+}
 
-  if (!idx.length) {
-    $('#day-panel').replaceChildren(head, el('p', 'note', 'Keine Stundenwerte für diesen Tag.'));
-    return;
-  }
+/** Stundenstreifen (3-h-Schritte) und Zusammenfassung; iso = null → nächste 24 Stunden ab jetzt. */
+function hourBlock(d, iso) {
+  const h = d.hourly;
+  const start = iso ? h.time.findIndex((t) => t.startsWith(iso)) : nowHourIndex(d);
+  const idx = [];
+  for (let i = Math.max(start, 0); start >= 0 && i < Math.min(start + 24, h.time.length); i++) idx.push(i);
+  if (!idx.length) return [el('p', 'note', 'Keine Stundenwerte für diesen Tag.')];
 
-  // Streifen in 3-Stunden-Schritten; erste Karte ohne Tagesauswahl = „Jetzt“ mit Werten aus current
+  // Erste Karte ab jetzt = „Jetzt“ mit Werten aus current
   const strip = el('ul', 'strip');
   idx.forEach((i, k) => {
     if (k % 3) return;
-    const now = k === 0 && !state.day ? d.current : null;
+    const now = k === 0 && !iso ? d.current : null;
     const pick = (key) => now?.[key] ?? h[key]?.[i];
     const li = el('li', now ? 'slot cur' : 'slot');
     const ic = el('span', 'i');
@@ -749,18 +800,18 @@ function renderDayPart(d) {
     li.append(el('span', 't', now ? 'Jetzt' : hhmm(h.time[i])), ic, el('span', 'tmp', deg(pick('temperature_2m'))));
     strip.append(li);
   });
-
-  $('#day-panel').replaceChildren(head, strip, el('p', 'summary', summary(d, idx, !!state.day)));
+  return [strip, el('p', 'summary', summary(d, idx, !!iso))];
 }
 
-/* ---------- Wochenablauf: 3, 7 oder 15 Tage ---------- */
-const VIEW_DAYS = { d3: 3, d7: 7, d15: 15 };
+const sunLine = (d, di) => (di >= 0 ? `Sonne ${hhmm(d.daily.sunrise[di])} – ${hhmm(d.daily.sunset[di])}` : '');
 
-function renderWeek(d) {
-  document.querySelectorAll('.seg button').forEach((b) => {
-    b.setAttribute('aria-selected', String(b.dataset.view === state.view));
-  });
-  $('#week-panel').replaceChildren(...dayList(d, VIEW_DAYS[state.view] || 3));
+function renderToday(d) {
+  $('#day-panel').replaceChildren(dayHead('Nächste 24 Stunden', sunLine(d, todayIndex(d))), ...hourBlock(d, null));
+}
+
+/* ---------- Tagesliste: 7 oder 15 Tage ---------- */
+function renderList(d) {
+  $('#panel-list').replaceChildren(...dayList(d, VIEW_DAYS[state.view] || 7));
 }
 
 /** Tagesliste (Zeilen als Karten) mit Trendhinweis ab Tag 8. */
@@ -792,11 +843,12 @@ function dayList(d, n) {
     const sel = state.day === iso;
     const btn = el('button', 'day' + (i - from >= 7 ? ' trend' : '') + (sel ? ' sel' : ''));
     btn.type = 'button';
-    btn.setAttribute('aria-pressed', String(sel));
+    btn.dataset.iso = iso;
+    btn.setAttribute('aria-expanded', String(sel));
     btn.setAttribute('aria-label', `${fmtLong.format(parseDay(iso))}: ${wxText(dl.weather_code[i])}, ${deg(mn)} bis ${deg(mx)}` +
       (fmn != null && fmx != null ? `, gefühlt ${deg(fmn)} bis ${deg(fmx)}` : '') +
       (prob != null ? `, Regenwahrscheinlichkeit ${Math.round(prob)} %` : '') +
-      (sum >= 0.1 ? `, ${mm1(sum)} mm Niederschlag` : '') + '. Tippen für Tagesablauf');
+      (sum >= 0.1 ? `, ${mm1(sum)} mm Niederschlag` : ''));
 
     const dd = el('span', 'd', dayLabel(d, iso));
     dd.append(el('small', null, fmtDm.format(parseDay(iso))));
@@ -824,22 +876,27 @@ function dayList(d, n) {
     tt.append(el('span', 'lo', deg(mn)), ' / ', el('span', 'hi', deg(mx)));
     btn.append(dd, ic, p, bar, tt);
     btn.addEventListener('click', () => {
-      state.day = i === from || sel ? null : iso;
+      state.day = sel ? null : iso;
       render();
-      $('#day').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const b = document.querySelector(`.day[data-iso="${iso}"]`);
+      b?.focus({ preventScroll: true });
+      if (state.day) b?.parentElement.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     });
     const li = el('li');
     li.append(btn);
+    // Aufgeklappter Tag: Tagesablauf direkt unter der Karte (heute ab jetzt, sonst ab 0 Uhr)
+    if (sel) {
+      const det = el('div', 'day-detail');
+      det.id = `det-${iso}`;
+      btn.setAttribute('aria-controls', det.id);
+      const isToday = i === todayIndex(d);
+      det.append(dayHead(isToday ? 'Nächste 24 Stunden' : fmtLong.format(parseDay(iso)), sunLine(d, i)), ...hourBlock(d, isToday ? null : iso));
+      li.append(det);
+    }
     ul.append(li);
   }
   out.push(ul);
   return out;
-}
-
-function setView(v) {
-  state.view = v;
-  store.set(K.view, v);
-  render();
 }
 
 /* ---------- Suche ---------- */
@@ -917,10 +974,16 @@ function init() {
     const q = e.target.value.trim();
     searchTimer = setTimeout(() => doSearch(q), 300);
   });
-  document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
+  initTabs();
+  try { localStorage.removeItem('wx.view'); } catch { /* Altlast: gemerkter Zeitraum entfällt */ }
 
+  // Installierte App wird beim Öffnen oft nur aus dem Hintergrund geholt statt neu gestartet:
+  // nach mehr als RESUME_TODAY_MS im Hintergrund wie ein Neustart behandeln → Tab „Heute“.
+  let hiddenAt = 0;
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'visible') return;
+    if (document.visibilityState !== 'visible') { hiddenAt = Date.now(); return; }
+    if (hiddenAt && Date.now() - hiddenAt >= RESUME_TODAY_MS) resetToToday();
+    hiddenAt = 0;
     refresh();
     trackGps();
     // Installierte App kommt oft aus dem Hintergrund zurück, ohne neu zu laden: Update aktiv prüfen.

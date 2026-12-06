@@ -30,6 +30,12 @@
     <span>Stadt suchen (z. B. Ludwigsburg, Berlin, München)</span>
   </button>
 
+  <nav id="tabs" class="tabs" role="tablist" aria-label="Ansicht" hidden>
+    <button type="button" role="tab" id="tab-today" data-view="today" aria-controls="panel-today">Heute</button>
+    <button type="button" role="tab" id="tab-d7" data-view="d7" aria-controls="panel-list">7 Tage</button>
+    <button type="button" role="tab" id="tab-d15" data-view="d15" aria-controls="panel-list">15 Tage</button>
+  </nav>
+
   <main>
     <section id="empty" class="empty" hidden>
       <p class="empty-icon" aria-hidden="true"></p>
@@ -38,32 +44,29 @@
       <button id="empty-search" class="btn" type="button">Ort suchen</button>
     </section>
 
-    <section id="now" class="now" aria-label="Aktuelles Wetter" hidden>
-      <span id="cur-art" class="now-art" aria-hidden="true"></span>
-      <h1 id="cur-place" class="now-place"></h1>
-      <p id="cur-temp" class="now-temp"></p>
-      <p id="cur-text" class="now-text"></p>
-      <div id="cur-stats" class="stats"></div>
-    </section>
-
-    <section id="notices" class="notices" aria-label="Hinweise und Warnungen" hidden></section>
-
     <p id="status" class="status" role="status" aria-live="polite"></p>
 
-    <section id="day" class="sec" aria-labelledby="day-title" hidden>
-      <h2 id="day-title" class="sec-title">Tagesablauf</h2>
-      <div id="day-panel"></div>
+    <!-- Tab „Heute“: Tagesübersicht (aktuell, Hinweise) und Tagesablauf -->
+    <section id="panel-today" role="tabpanel" aria-labelledby="tab-today" hidden>
+      <section class="now" aria-label="Aktuelles Wetter">
+        <span id="cur-art" class="now-art" aria-hidden="true"></span>
+        <h1 id="cur-place" class="now-place"></h1>
+        <p id="cur-temp" class="now-temp"></p>
+        <p id="cur-text" class="now-text"></p>
+        <p id="cur-range" class="now-range"></p>
+        <div id="cur-stats" class="stats"></div>
+      </section>
+
+      <section id="notices" class="notices" aria-label="Hinweise und Warnungen" hidden></section>
+
+      <section class="sec" aria-labelledby="day-title">
+        <h2 id="day-title" class="sec-title">Tagesablauf</h2>
+        <div id="day-panel"></div>
+      </section>
     </section>
 
-    <section id="week" class="sec week" aria-labelledby="week-title" hidden>
-      <h2 id="week-title" class="sec-title">Wochenablauf im Überblick</h2>
-      <div class="seg" role="tablist" aria-label="Zeitraum">
-        <button type="button" role="tab" data-view="d3" aria-controls="week-panel">3 Tage</button>
-        <button type="button" role="tab" data-view="d7" aria-controls="week-panel">7 Tage</button>
-        <button type="button" role="tab" data-view="d15" aria-controls="week-panel">15 Tage</button>
-      </div>
-      <div id="week-panel" role="tabpanel" aria-labelledby="week-title"></div>
-    </section>
+    <!-- Tabs „7 Tage“ und „15 Tage“: Tagesliste, Tippen klappt den Tagesablauf des Tages auf -->
+    <section id="panel-list" class="week" role="tabpanel" aria-labelledby="tab-d7" hidden></section>
   </main>
 
   <footer class="foot">
