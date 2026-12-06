@@ -43,17 +43,26 @@
         <span id="cur-temp" class="now-temp"></span>
       </div>
       <p id="cur-text" class="now-text"></p>
-      <p id="cur-meta" class="now-meta"></p>
     </section>
+    <div id="cur-stats" class="stats" hidden></div>
 
     <section id="notices" class="notices" aria-label="Hinweise und Warnungen" hidden></section>
 
     <p id="status" class="status" role="status" aria-live="polite"></p>
 
     <nav id="tabs" class="tabs" role="tablist" hidden>
-      <button type="button" role="tab" data-view="hours">Tagesablauf</button>
-      <button type="button" role="tab" data-view="d7">7 Tage</button>
-      <button type="button" role="tab" data-view="d15">15 Tage</button>
+      <button type="button" role="tab" data-view="hours">
+        <span class="pill" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
+        Tagesablauf
+      </button>
+      <button type="button" role="tab" data-view="d7">
+        <span class="pill" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span>
+        7 Tage
+      </button>
+      <button type="button" role="tab" data-view="d15">
+        <span class="pill" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M7.5 14h.01M12 14h.01M16.5 14h.01M7.5 17.5h.01M12 17.5h.01"/></svg></span>
+        15 Tage
+      </button>
     </nav>
 
     <section id="panel" class="panel" role="tabpanel"></section>

@@ -509,6 +509,9 @@ function summary(d, idx, dayMode) {
 }
 
 /* ---------- Diagramm ---------- */
+// Temperaturfarben (Diagramm und Tagesbalken): bis T_KALT rein blau, ab T_WARM rein orange, dazwischen Übergang
+const T_KALT = 5, T_WARM = 18;
+
 function chart(d, idx, dayMode) {
   const h = d.hourly;
   const n = idx.length;
@@ -566,17 +569,24 @@ function chart(d, idx, dayMode) {
     });
     return path;
   };
+  // Farbe nach Temperatur (absolut): bis T_KALT blau, ab T_WARM orange
+  const grad = sv('linearGradient', { id: 'ch-temp', gradientUnits: 'userSpaceOnUse', x1: 0, x2: 0, y1: Y(T_WARM), y2: Y(T_KALT) });
+  grad.append(sv('stop', { offset: 0 }, 'st-warm'), sv('stop', { offset: 0.5 }, 'st-mid'), sv('stop', { offset: 1 }, 'st-kalt'));
+  const defs = sv('defs');
+  defs.append(grad);
+  svg.append(defs);
+  const tColor = 'url(#ch-temp)';
   if (feels.some((v) => v != null)) {
-    svg.append(sv('path', { d: line(feels) }, 'ch-feel'));
+    svg.append(sv('path', { d: line(feels), stroke: tColor }, 'ch-feel'));
     svg.append(svText({ x: W - pr - 2, y: 11 }, 'ch-lbl end', '— Temperatur   - - gefühlt'));
   }
-  svg.append(sv('path', { d: line(temps) }, 'ch-line'));
+  svg.append(sv('path', { d: line(temps), stroke: tColor }, 'ch-line'));
 
   // Beschriftung alle 3 Stunden
   temps.forEach((v, k) => {
     if (k % 3 !== 0) return;
     if (v != null) {
-      svg.append(sv('circle', { cx: X(k), cy: Y(v), r: 2.6 }, 'ch-dot'));
+      svg.append(sv('circle', { cx: X(k), cy: Y(v), r: 2.6, fill: tColor }, 'ch-dot'));
       svg.append(svText({ x: X(k), y: Y(v) - 7 }, 'ch-t', deg(v)));
     }
     const lbl = k === 0 && !dayMode ? 'Jetzt' : hhmm(h.time[idx[k]]);
@@ -601,6 +611,7 @@ function render() {
   $('#place-name').textContent = has ? state.loc.name : 'Ort wählen';
   const d = state.data;
   $('#now').hidden = !d;
+  $('#cur-stats').hidden = !d;
   $('#tabs').hidden = !d;
   if (!d) { $('#panel').replaceChildren(); $('#notices').hidden = true; return; }
 
@@ -623,10 +634,17 @@ function renderCurrent(d) {
   $('#cur-icon').replaceChildren(icon(c.weather_code, c.is_day, true));
   $('#cur-temp').textContent = deg(c.temperature_2m);
   $('#cur-text').textContent = `${wxText(c.weather_code)} · ${deg(d.daily.temperature_2m_max[ti])} / ${deg(d.daily.temperature_2m_min[ti])}`;
-  $('#cur-meta').textContent =
-    `Gefühlt ${deg(c.apparent_temperature)} · Wind ${r0(c.wind_speed_10m)} km/h` +
-    (c.wind_gusts_10m >= 40 ? ` (Böen ${r0(c.wind_gusts_10m)})` : '') +
-    ` · Feuchte ${r0(c.relative_humidity_2m)} %`;
+  const stat = (lbl, val, sub) => {
+    const s = el('div', 'stat');
+    s.append(el('span', 'lbl', lbl), el('span', 'val', val));
+    if (sub) s.append(el('span', 'sub', sub));
+    return s;
+  };
+  $('#cur-stats').replaceChildren(
+    stat('Gefühlt', deg(c.apparent_temperature)),
+    stat('Wind', `${r0(c.wind_speed_10m)} km/h`, c.wind_gusts_10m >= 40 ? `Böen ${r0(c.wind_gusts_10m)} km/h` : null),
+    stat('Feuchte', `${r0(c.relative_humidity_2m)} %`),
+  );
 }
 
 /* ---------- Hinweise: Warnungen, Niederschlag, Frost ---------- */
@@ -840,10 +858,25 @@ function renderHours(d) {
     ul.append(li);
   });
 
-  $('#panel').replaceChildren(head, el('p', 'summary', summary(d, idx, !!state.day)), chart(d, idx, !!state.day), ul);
+  const parts = [head, el('p', 'summary', summary(d, idx, !!state.day)), chart(d, idx, !!state.day)];
+  if (!state.day) {
+    // Startansicht: nach dem Tagesablauf die nächsten Tage, danach die Stundenliste
+    const days = dayList(d, 7, 'Nächste 7 Tage');
+    days[0].classList.add('sub');
+    const hh = el('div', 'panel-head sub');
+    hh.append(el('h2', null, 'Stündlich'));
+    parts.push(...days, hh);
+  }
+  parts.push(ul);
+  $('#panel').replaceChildren(...parts);
 }
 
 function renderDays(d, n) {
+  $('#panel').replaceChildren(...dayList(d, n));
+}
+
+/** Tagesliste mit Kopf und Hinweis als Elementliste (für 7/15 Tage und die Startansicht). */
+function dayList(d, n, title) {
   const dl = d.daily;
   const from = todayIndex(d);
   const to = Math.min(from + n, dl.time.length);
@@ -853,15 +886,19 @@ function renderDays(d, n) {
     if (dl.temperature_2m_max[i] != null) hi = Math.max(hi, dl.temperature_2m_max[i]);
   }
   const span = Math.max(hi - lo, 1);
+  // Farbverlauf über die ganze Skala lo..hi: Stopps bei T_KALT und T_WARM (dürfen außerhalb 0–100 % liegen)
+  const pct = (t) => `${(((t - lo) / span) * 100).toFixed(1)}%`;
 
   const out = [];
   const head = el('div', 'panel-head');
-  head.append(el('h2', null, `${to - from} Tage`), el('small', null, 'Tippen für Tagesablauf'));
+  head.append(el('h2', null, title || `${to - from} Tage`), el('small', null, 'Tippen für Tagesablauf'));
   out.push(head);
   out.push(el('p', 'note', 'Kleine graue Zahlen: gefühlte Temperatur.' +
     (n > 7 ? ' Ab Tag 8 ist die Vorhersage nur ein Trend und deutlich unsicherer.' : '')));
 
   const ul = el('ul', 'list');
+  ul.style.setProperty('--t-kalt', pct(T_KALT));
+  ul.style.setProperty('--t-warm', pct(T_WARM));
   for (let i = from; i < to; i++) {
     const iso = dl.time[i];
     const mn = dl.temperature_2m_min[i], mx = dl.temperature_2m_max[i];
@@ -886,8 +923,14 @@ function renderDays(d, n) {
     const bar = el('span', 'bar');
     const fill = el('span');
     if (mn != null && mx != null) {
-      fill.style.left = `${((mn - lo) / span) * 100}%`;
-      fill.style.width = `${((mx - mn) / span) * 100}%`;
+      const l = (mn - lo) / span, w = Math.max((mx - mn) / span, 0.02);
+      fill.style.left = `${l * 100}%`;
+      fill.style.width = `${w * 100}%`;
+      // Innenfläche spannt die ganze Skala, der Balken zeigt nur seinen Ausschnitt des Verlaufs
+      const grad = el('i');
+      grad.style.left = `${(-l / w) * 100}%`;
+      grad.style.width = `${100 / w}%`;
+      fill.append(grad);
     }
     bar.append(fill);
     const loEl = el('span', 'lo', deg(mn));
@@ -905,7 +948,7 @@ function renderDays(d, n) {
     ul.append(li);
   }
   out.push(ul);
-  $('#panel').replaceChildren(...out);
+  return out;
 }
 
 function setView(v) {
