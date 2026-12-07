@@ -32,6 +32,13 @@
   --dwd-2: #FB8C00;
   --dwd-3: #E53935;
   --dwd-4: #880E4F;
+  /* Europäischer Luftqualitätsindex: Farben der EEA (gut … extrem schlecht) */
+  --aqi-0: #50F0E6;
+  --aqi-1: #50CCAA;
+  --aqi-2: #F0E641;
+  --aqi-3: #FF5050;
+  --aqi-4: #960032;
+  --aqi-5: #7D2181;
   /* Temperaturskala (Diagramm, Tagesbalken): kalt warmes Blau, warm helles Orange */
   --temp-kalt: #5B8DEF;
   --temp-warm: #FFA24C;
@@ -104,7 +111,7 @@ button svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke
 /* Tabs unter dem Suchfeld, bleiben beim Scrollen oben stehen */
 .tabs {
   position: sticky; top: 0; z-index: 4;
-  display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
   margin: 0 calc(-1 * var(--s2)); padding: var(--s1) var(--s2);
   background: var(--hintergrund);
 }
@@ -127,17 +134,27 @@ html, body { overscroll-behavior-y: contain; } /* Browser-eigenes Pull-to-Refres
 .ptr svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-/* Aktuell: weiße Kachel mit leichtem Schatten, Wetterillustration im Hintergrund */
+/* Aktuell: Kachel mit Himmelsverlauf (img/hero.webp, 1080×608) und leichtem Schatten, Wetterillustration im Hintergrund.
+   Weißer Schleier über dem Bild hält dunkle Schrift gut lesbar; Neben- und Akzenttexte werden in der Kachel dunkel. */
 .now {
   position: relative; overflow: hidden; isolation: isolate; padding: var(--s3) var(--s2) var(--s2);
-  background: var(--hintergrund); border: 1px solid var(--rahmen); border-radius: var(--r); text-align: center;
+  background:
+    linear-gradient(color-mix(in srgb, var(--hintergrund) 35%, transparent), color-mix(in srgb, var(--hintergrund) 35%, transparent)),
+    url("img/hero.webp") center / cover no-repeat,
+    var(--toenung);
+  border: 1px solid var(--rahmen); border-radius: var(--r); text-align: center;
   box-shadow: 0 4px 16px color-mix(in srgb, var(--hintergrund-dunkel) 8%, transparent);
+  --text: color-mix(in srgb, var(--ueberschrift) 80%, transparent);
+  --akzent-text: var(--ueberschrift);
+  --rahmen: color-mix(in srgb, var(--hintergrund) 55%, transparent);
 }
 .now-art { position: absolute; z-index: -1; top: -18px; right: -26px; opacity: .45; pointer-events: none; }
 .now-art .wi.art { width: 150px; height: 150px; }
 .now-place { margin: 0; font-size: var(--fs-h); font-weight: 700; line-height: 1.15; overflow-wrap: anywhere; }
 .now-temp { margin: var(--s1) 0 0; font-size: calc(var(--fs-display) * 2.5); font-weight: 700; line-height: 1.05; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .now-text { margin: var(--s1) 0 0; color: var(--akzent-text); font-size: var(--fs-title); font-weight: 600; line-height: 1.25; }
+.now-cmp { margin: 2px 0 0; color: var(--text); font-size: var(--fs-label); font-variant-numeric: tabular-nums; }
+.now-cmp:empty { display: none; }
 .now-range { margin: 4px 0 0; color: var(--text); font-variant-numeric: tabular-nums; }
 .now-range:empty { display: none; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr)); gap: var(--s1); margin-top: var(--s2); padding-top: var(--s2); border-top: 1px solid var(--rahmen); }
@@ -156,6 +173,10 @@ html, body { overscroll-behavior-y: contain; } /* Browser-eigenes Pull-to-Refres
 .notice.warn small { color: var(--text); font-size: var(--fs-small); }
 .notice.warn p { margin: var(--s1) 0 0; }
 .notice.warn .instr { color: var(--text); }
+.notice.car { border-color: var(--toenung); border-left-color: var(--primaer); background: var(--toenung); }
+.notice.car strong { display: block; font-weight: 700; }
+.notice.car ul { margin: 4px 0 0; padding-left: 1.2em; }
+.notice.car li + li { margin-top: 2px; }
 .lvl-1 { border-left-color: var(--dwd-1); }
 .lvl-2 { border-left-color: var(--dwd-2); }
 .lvl-3 { border-left-color: var(--dwd-3); }
@@ -229,6 +250,39 @@ html, body { overscroll-behavior-y: contain; } /* Browser-eigenes Pull-to-Refres
 /* Trend (Tage 8–15): gestrichelte Kontur, Tag und Höchstwert in Textfarbe statt Deckkraft */
 .day.trend { border-style: dashed; }
 .day.trend .d, .day.trend .hi { color: var(--text); }
+
+/* Anzieh-Berater */
+.wear { padding: 12px var(--s2) var(--s2); border: 1px solid var(--rahmen); border-radius: var(--r); background: var(--hintergrund); }
+.wear-why { margin: 0; color: var(--text); font-size: var(--fs-label); line-height: 1.35; }
+.wear-why strong { color: var(--ueberschrift); }
+.wear-items { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 12px 0 0; padding: 0; }
+.wear-items li { padding: 6px 12px; border-radius: var(--pill); background: var(--toenung); color: var(--ueberschrift); font-weight: 600; line-height: 1.3; }
+.seg { display: flex; gap: 4px; margin-top: var(--s2); padding: 3px; border-radius: var(--pill); background: var(--hintergrund-alt); }
+.seg button { flex: 1; min-height: 40px; padding: 4px 6px; border: 0; border-radius: var(--pill); background: none; color: var(--text); font-size: var(--fs-small); font-weight: 600; line-height: 1.2; }
+.seg button[aria-pressed="true"] { background: var(--hintergrund); color: var(--ueberschrift); box-shadow: 0 1px 3px color-mix(in srgb, var(--hintergrund-dunkel) 15%, transparent); }
+
+/* Pollen und Luftqualität */
+.air-sec:first-child { margin-top: var(--s1); }
+.pollen { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; border: 1px solid var(--rahmen); border-radius: var(--r); overflow: hidden; margin-bottom: var(--s1); }
+.pollen th, .pollen td { padding: 10px 4px; text-align: center; font-variant-numeric: tabular-nums; }
+.pollen tr + tr > * { border-top: 1px solid var(--rahmen); }
+.pollen th { color: var(--text); font-size: var(--fs-label); font-weight: 600; }
+.pollen th[scope="row"] { width: 31%; padding-left: 12px; color: var(--ueberschrift); font-size: var(--fs-text); text-align: left; }
+.pollen td small { display: block; margin-top: 4px; color: var(--text); font-size: var(--fs-small); line-height: 1.2; }
+.lvl { display: inline-flex; gap: 2px; }
+.lvl i { width: 7px; height: 12px; border-radius: 2px; background: var(--rahmen); }
+.lvl i.on { background: var(--primaer); }
+.lvl-p3 i.on, .lvl-p4 i.on { background: var(--sekundaer); }
+.aqi { padding: 12px var(--s2) var(--s2); border: 1px solid var(--rahmen); border-radius: var(--r); margin-bottom: var(--s1); }
+.aqi-now { display: flex; align-items: center; gap: var(--s1); margin: 0; font-size: var(--fs-title); }
+.aqi-val { color: var(--text); font-size: var(--fs-text); }
+.aqi .stats { grid-template-columns: repeat(2, 1fr); margin-top: 12px; padding-top: 12px; }
+.dot { flex: none; display: inline-block; width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hintergrund-dunkel) 20%, transparent); }
+.aqi-0 { background: var(--aqi-0); } .aqi-1 { background: var(--aqi-1); } .aqi-2 { background: var(--aqi-2); }
+.aqi-3 { background: var(--aqi-3); } .aqi-4 { background: var(--aqi-4); } .aqi-5 { background: var(--aqi-5); }
+.aqi-days { margin-bottom: var(--s1); }
+.aqi-days li { display: grid; grid-template-columns: 4.5em auto 1fr; align-items: center; gap: var(--s1); min-height: 48px; padding: 0 var(--s2); }
+.aqi-days .d { font-weight: 700; }
 
 /* Leerer Zustand */
 .empty { text-align: center; padding: var(--s6) var(--s2); }

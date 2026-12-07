@@ -12,10 +12,11 @@ Zweck: Schlanke, installierbare Wetter-Webapp für Android mit Tagesablauf, 7 un
 - `style.css`: Mobile-first, bewusst nur helles Design mit weißem Hintergrund (Nutzerwunsch), Farb-Tokens in `:root`
 - `sw.js`: Service Worker, cacht nur die App-Hülle (stale-while-revalidate); API läuft immer übers Netz
 - `manifest.webmanifest`, `icons/`: Installierbarkeit (192, 512, maskable 512)
+- `img/hero.webp`: Hintergrund der Hero-Kachel (1080×608, WebP q88, aus `hero-background.png`; das PNG ist das Original, nicht im Repo)
 
 ## Konventionen
 - UI-Texte und Kommentare auf Deutsch; Einheiten °C, km/h, mm; Locale `de-DE`
-- Ein einziger Forecast-Aufruf (`forecast_days=16`, `timezone=auto`, `models=best_match,ecmwf_ifs`) liefert current/hourly/daily; `mergeModels()` nimmt heute+morgen von best_match, ab übermorgen ECMWF IFS (Wechsel nur um Mitternacht)
+- Ein einziger Forecast-Aufruf (`forecast_days=16`, `past_days=1`, `timezone=auto`, `models=best_match,ecmwf_ifs`) liefert current/hourly/daily; `mergeModels()` nimmt heute+morgen von best_match, ab übermorgen ECMWF IFS (Wechsel nur um Mitternacht)
 - Nicht zurück auf reines `best_match`: Es wechselt nach ~Tag 7 das Modell (ICON → andere) und erzeugte Ausreißer (Di −6 statt +6) und Mischtage
 - Zeiten von Open-Meteo sind Ortszeit ohne Offset → „jetzt“ über `utc_offset_seconds` berechnen (`locNowKey`)
 - DOM nur über `textContent`/`createElement`, nie `innerHTML` mit API- oder Nutzerdaten
@@ -36,4 +37,9 @@ Zweck: Schlanke, installierbare Wetter-Webapp für Android mit Tagesablauf, 7 un
 - Repo: https://github.com/aserhatbaran-art/wetter-app (öffentlich); Pages-Build dauert ca. 25 s
 - DWD-Warnungen: WFS `maps.dwd.de/geoserver/dwd/ows`, Layer `dwd:Warnungen_Gemeinden`, `CQL_FILTER=INTERSECTS(THE_GEOM,POINT(lat lon))` (Reihenfolge lat lon!), CORS erlaubt, nur Deutschland; antwortet stark schwankend (1 bis über 10 s) → Warnungen werden nach der Vorhersage nachgereicht, eigener Timeout 25 s, nur benötigte Felder per `propertyName`. Quellenvermerk DWD im Footer muss bleiben
 - `minutely_15` (precipitation/rain/snowfall) nur für den 2-h-Niederschlagshinweis; Werte gelten für die VORANGEHENDEN 15 min; echte 15-min-Daten nur über ICON-D2 (Mitteleuropa)
-- Eigener Frosthinweis entfällt, wenn eine DWD-Frostwarnung aktiv ist
+- Eigener Frosthinweis entfällt, wenn eine DWD-Frostwarnung aktiv ist oder der Auto-Check (`carNotice`, ab 15 Uhr für morgen früh, bis 9 Uhr für heute) erscheint
+- `past_days=1`: daily/hourly beginnen gestern → Indizes nie fest annehmen, immer `todayIndex()`/`nowHourIndex()`; Modellwechsel in `mergeModels()` über `current.time`
+- Pollen/Luft: `air-quality-api.open-meteo.com` (CAMS, Pollen nur Europa, max. 4 Tage, keine Hasel/Esche), parallel zur Vorhersage nachgereicht; Pollenklassen nach MeteoSchweiz (Birke, Gräser belegt, übrige Näherung); Quellenvermerk Copernicus im Footer muss bleiben
+- `uv_index` liefert nur best_match (ECMWF IFS nicht) → ab übermorgen springt `mergeModels()` auf best_match zurück
+- Anzieh-Berater ist regelbasiert (`wearAdvice`), Kälteempfinden in `localStorage` `wx.feel` (±3°)
+- Hero-Kachel überschreibt `--text`, `--akzent-text`, `--rahmen` lokal (dunkle Schrift auf Himmelsbild)

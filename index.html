@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com https://maps.dwd.de; img-src 'self' data:; style-src 'self'; script-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com https://air-quality-api.open-meteo.com https://maps.dwd.de; img-src 'self' data:; style-src 'self'; script-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
   <meta name="theme-color" content="#ffffff">
-  <meta name="description" content="Schlanke Wetter-App: Tagesablauf, 7 und 15 Tage">
+  <meta name="description" content="Schlanke Wetter-App: Tagesablauf, 7 und 15 Tage, Anzieh-Tipps, Pollen">
   <title>Wetter</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png">
@@ -34,6 +34,7 @@
     <button type="button" role="tab" id="tab-today" data-view="today" aria-controls="panel-today">Heute</button>
     <button type="button" role="tab" id="tab-d7" data-view="d7" aria-controls="panel-list">7 Tage</button>
     <button type="button" role="tab" id="tab-d15" data-view="d15" aria-controls="panel-list">15 Tage</button>
+    <button type="button" role="tab" id="tab-air" data-view="air" aria-controls="panel-air">Pollen</button>
   </nav>
 
   <main>
@@ -52,12 +53,18 @@
         <span id="cur-art" class="now-art" aria-hidden="true"></span>
         <h1 id="cur-place" class="now-place"></h1>
         <p id="cur-temp" class="now-temp"></p>
+        <p id="cur-cmp" class="now-cmp"></p>
         <p id="cur-text" class="now-text"></p>
         <p id="cur-range" class="now-range"></p>
         <div id="cur-stats" class="stats"></div>
       </section>
 
       <section id="notices" class="notices" aria-label="Hinweise und Warnungen" hidden></section>
+
+      <section class="sec" aria-labelledby="wear-title">
+        <h2 id="wear-title" class="sec-title">Was anziehen?</h2>
+        <div id="wear" class="wear"></div>
+      </section>
 
       <section class="sec" aria-labelledby="day-title">
         <h2 id="day-title" class="sec-title">Tagesablauf</h2>
@@ -67,11 +74,15 @@
 
     <!-- Tabs „7 Tage“ und „15 Tage“: Tagesliste, Tippen klappt den Tagesablauf des Tages auf -->
     <section id="panel-list" class="week" role="tabpanel" aria-labelledby="tab-d7" hidden></section>
+
+    <!-- Tab „Pollen“: Pollenflug und Luftqualität (CAMS über Open-Meteo, nur Europa) -->
+    <section id="panel-air" role="tabpanel" aria-labelledby="tab-air" hidden></section>
   </main>
 
   <footer class="foot">
     Wetterdaten: <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo.com</a> (CC BY 4.0) ·
-    Warnungen: <a href="https://www.dwd.de/warnungen" target="_blank" rel="noopener noreferrer">Deutscher Wetterdienst</a>
+    Warnungen: <a href="https://www.dwd.de/warnungen" target="_blank" rel="noopener noreferrer">Deutscher Wetterdienst</a> ·
+    Pollen und Luft: <a href="https://atmosphere.copernicus.eu/" target="_blank" rel="noopener noreferrer">Copernicus (CAMS)</a>
   </footer>
 
   <dialog id="search" class="search" aria-label="Ort suchen">

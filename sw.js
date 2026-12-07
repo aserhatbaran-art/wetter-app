@@ -1,7 +1,7 @@
 'use strict';
 // Bei jeder Änderung an App-Dateien die Version erhöhen.
-const CACHE = 'wetter-v13';
-const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
+const CACHE = 'wetter-v14';
+const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'img/hero.webp'];
 
 // cache: 'reload' umgeht den HTTP-Cache des Browsers (GitHub Pages: max-age=600),
 // sonst könnte die neue Version alte Dateien in ihren Cache übernehmen.

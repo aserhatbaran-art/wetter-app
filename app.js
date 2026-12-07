@@ -3,15 +3,20 @@
 /* ---------- Konfiguration ---------- */
 const API_FORECAST = 'https://api.open-meteo.com/v1/forecast';
 const API_GEO = 'https://geocoding-api.open-meteo.com/v1/search';
+// Pollen und Luftqualität (CAMS-Modelle über Open-Meteo; Pollen nur Europa, 4 Tage)
+const API_AIR = 'https://air-quality-api.open-meteo.com/v1/air-quality';
 // Amtliche DWD-Warnungen je Gemeinde (WFS des DWD-GeoServers, JSON, CORS erlaubt)
 const API_WARN = 'https://maps.dwd.de/geoserver/dwd/ows';
 const STALE_MS = 10 * 60 * 1000;   // ab diesem Alter wird neu geladen
 const TIMEOUT_MS = 10000;
 const WARN_TIMEOUT_MS = 25000;
+const AIR_MAX_AGE_MS = 6 * 60 * 60 * 1000; // ältere gespeicherte Pollen-/Luftdaten werden verworfen
 const RESUME_TODAY_MS = 60 * 1000; // so lange im Hintergrund → beim Zurückkehren wieder Tab „Heute“
-const K = { loc: 'wx.loc', data: 'wx.data', recent: 'wx.recent' };
+const K = { loc: 'wx.loc', data: 'wx.data', recent: 'wx.recent', feel: 'wx.feel' };
 // Erhöhen, wenn sich Abruf oder Modellwahl ändert: alte gespeicherte Wetterdaten werden dann verworfen.
-const DATA_V = 4;
+const DATA_V = 5;
+// Gestern mitladen (Vergleich „wärmer/kälter als gestern“). Achtung: daily/hourly beginnen dadurch einen Tag früher.
+const PAST_DAYS = 1;
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -30,6 +35,9 @@ const state = {
   warnings: [],                   // amtliche DWD-Warnungen für den Ort
   warnFailed: false,              // letzter Warnungsabruf fehlgeschlagen
   warnAt: 0,                      // Zeitpunkt des letzten erfolgreichen Warnungsabrufs
+  air: null,                      // Pollen und Luftqualität (Open-Meteo Air Quality)
+  airFailed: false,
+  airAt: 0,
 };
 
 /* ---------- WMO-Wettercodes ---------- */
@@ -204,7 +212,7 @@ const MODEL_SHORT = 'best_match';
 const MODEL_LONG = 'ecmwf_ifs';
 const SHORT_DAYS = 2;
 const VARS = {
-  hourly: 'temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,is_day,soil_temperature_0cm',
+  hourly: 'temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,is_day,soil_temperature_0cm,uv_index',
   daily: 'weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,precipitation_sum,precipitation_probability_max,sunrise,sunset',
   // 15-Minuten-Werte (Summe der VORANGEHENDEN 15 min); in Mitteleuropa echt aus ICON-D2, sonst interpoliert
   minutely_15: 'precipitation,rain,snowfall',
@@ -212,7 +220,9 @@ const VARS = {
 
 /** Fügt die Modellreihen (…_best_match / …_ecmwf_ifs) zu einer Reihe zusammen; fehlt ein Wert, springt das andere Modell ein. */
 function mergeModels(raw) {
-  const split = raw.daily.time[SHORT_DAYS] || '9999';
+  // Wechsel ab übermorgen; „heute“ aus current.time, da past_days die Reihen nach vorn verlängert
+  const ti = raw.daily.time.indexOf(str(raw.current?.time).slice(0, 10));
+  const split = raw.daily.time[(ti < 0 ? PAST_DAYS : ti) + SHORT_DAYS] || '9999';
   const out = { ...raw };
   for (const sec of ['hourly', 'daily', 'minutely_15']) {
     const src = raw[sec];
@@ -234,7 +244,7 @@ function mergeModels(raw) {
 
 async function fetchForecast(loc) {
   const p = new URLSearchParams({
-    latitude: loc.lat, longitude: loc.lon, timezone: 'auto', forecast_days: '16',
+    latitude: loc.lat, longitude: loc.lon, timezone: 'auto', forecast_days: '16', past_days: String(PAST_DAYS),
     models: `${MODEL_SHORT},${MODEL_LONG}`,
     current: 'temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,wind_gusts_10m,is_day',
     hourly: VARS.hourly,
@@ -289,6 +299,24 @@ async function fetchWarnings(loc) {
     .sort((a, b) => b.level - a.level || a.onset.localeCompare(b.onset));
 }
 
+/* Pollen und Luftqualität: stündliche Modellwerte für heute und 3 weitere Tage. */
+const POLLEN = ['alder_pollen', 'birch_pollen', 'grass_pollen', 'mugwort_pollen', 'ragweed_pollen', 'olive_pollen'];
+const AIR_VARS = [...POLLEN, 'european_aqi', 'pm2_5', 'pm10', 'nitrogen_dioxide', 'ozone'];
+
+async function fetchAir(loc) {
+  const p = new URLSearchParams({
+    latitude: loc.lat, longitude: loc.lon, timezone: 'auto', forecast_days: '4',
+    current: 'european_aqi,pm2_5,pm10,nitrogen_dioxide,ozone',
+    hourly: AIR_VARS.join(','),
+  });
+  const raw = await getJSON(`${API_AIR}?${p}`);
+  if (!Array.isArray(raw?.hourly?.time)) throw new Error('Ungültige Luftdaten');
+  // Nur benötigte Felder behalten (localStorage)
+  const hourly = { time: raw.hourly.time };
+  for (const v of AIR_VARS) hourly[v] = Array.isArray(raw.hourly[v]) ? raw.hourly[v] : [];
+  return { current: raw.current || null, hourly, utc_offset_seconds: raw.utc_offset_seconds || 0 };
+}
+
 async function refresh(force = false) {
   if (!state.loc || state.loading) return;
   if (!force && state.data && Date.now() - state.fetchedAt < STALE_MS) return;
@@ -300,6 +328,7 @@ async function refresh(force = false) {
   // die Vorhersage soll darauf nicht warten, und sein Ausfall darf sie nicht verhindern.
   const seq = ++warnSeq; // nur das Ergebnis des jüngsten Abrufs übernehmen
   const warnP = fetchWarnings(loc).then((v) => ({ ok: true, v }), () => ({ ok: false }));
+  const airP = fetchAir(loc).then((v) => ({ ok: true, v }), () => ({ ok: false }));
   try {
     const d = await fetchForecast(loc);
     if (!sameLoc(loc, state.loc)) return; // Ort wurde inzwischen gewechselt
@@ -319,18 +348,28 @@ async function refresh(force = false) {
     // Ort während des Abrufs gewechselt: Der Abruf für den neuen Ort wurde wegen „loading“ abgewiesen → jetzt nachholen
     if (!sameLoc(loc, state.loc)) setTimeout(() => refresh(true), 0);
   }
-  const w = await warnP;
-  if (seq !== warnSeq || !sameLoc(loc, state.loc) || !state.data) return;
-  if (w.ok) { state.warnings = w.v; state.warnAt = Date.now(); state.warnFailed = false; } else state.warnFailed = true;
-  saveData();
-  render();
+  // Warnungen und Luftdaten einzeln nachreichen, sobald sie da sind
+  const late = (p, apply) => p.then((r) => {
+    if (seq !== warnSeq || !sameLoc(loc, state.loc) || !state.data) return;
+    apply(r);
+    saveData();
+    render();
+  });
+  await Promise.all([
+    late(warnP, (w) => {
+      if (w.ok) { state.warnings = w.v; state.warnAt = Date.now(); state.warnFailed = false; } else state.warnFailed = true;
+    }),
+    late(airP, (a) => {
+      if (a.ok) { state.air = a.v; state.airAt = Date.now(); state.airFailed = false; } else state.airFailed = true;
+    }),
+  ]);
 }
 let warnSeq = 0;
 
 function saveData() {
   store.set(K.data, {
     v: DATA_V, loc: state.loc, fetchedAt: state.fetchedAt, data: state.data,
-    warnings: state.warnings, warnAt: state.warnAt,
+    warnings: state.warnings, warnAt: state.warnAt, air: state.air, airAt: state.airAt,
   });
 }
 
@@ -405,7 +444,7 @@ function setLoc(loc) {
   state.loc = loc;
   store.set(K.loc, loc);
   if (!loc.gps) addRecent(loc);
-  if (changed) { state.data = null; state.fetchedAt = 0; state.view = 'today'; state.day = null; state.warnings = []; state.warnFailed = false; state.warnAt = 0; }
+  if (changed) { state.data = null; state.fetchedAt = 0; state.view = 'today'; state.day = null; state.warnings = []; state.warnFailed = false; state.warnAt = 0; state.air = null; state.airFailed = false; state.airAt = 0; }
   render();
   refresh(true);
 }
@@ -529,6 +568,7 @@ function render() {
   if (!d) {
     $('#panel-today').hidden = true;
     $('#panel-list').hidden = true;
+    $('#panel-air').hidden = true;
     $('#day-panel').replaceChildren();
     $('#panel-list').replaceChildren();
     $('#notices').hidden = true;
@@ -542,7 +582,9 @@ function render() {
   else setStatus(`Aktualisiert ${fmtTime.format(new Date(state.fetchedAt))}${state.loc.sub ? ' · ' + state.loc.sub : ''}`);
 
   renderToday(d);
+  renderWear(d);
   renderList(d);
+  renderAir(d);
 }
 
 /* ---------- Tabs: Heute | 7 Tage | 15 Tage ---------- */
@@ -556,13 +598,15 @@ function renderTabs() {
     b.tabIndex = sel ? 0 : -1;
   });
   const has = !!state.data;
+  const list = !!VIEW_DAYS[state.view];
   $('#panel-today').hidden = !has || !today;
-  $('#panel-list').hidden = !has || today;
-  if (!today) $('#panel-list').setAttribute('aria-labelledby', `tab-${state.view}`);
+  $('#panel-list').hidden = !has || !list;
+  $('#panel-air').hidden = !has || state.view !== 'air';
+  if (list) $('#panel-list').setAttribute('aria-labelledby', `tab-${state.view}`);
 }
 
 function setView(v) {
-  if (v !== 'today' && !VIEW_DAYS[v]) return;
+  if (v !== 'today' && v !== 'air' && !VIEW_DAYS[v]) return;
   if (v === state.view) return;
   // Tabs angeheftet (Seite weit gescrollt) → an den Anfang, damit der neue Inhalt oben beginnt.
   // Vor render() prüfen: danach ist die Seite evtl. kürzer und die Scrollposition schon verschoben.
@@ -600,6 +644,18 @@ function initTabs() {
   });
 }
 
+/** Vergleich mit gestern zur selben Uhrzeit, auf die angezeigten ganzen Grad gerundet. */
+function yesterdayCmp(d) {
+  const key = new Date(Date.parse(`${locNowKey(d)}:00Z`) - 86400000).toISOString().slice(0, 13);
+  const i = d.hourly.time.findIndex((t) => t.startsWith(key));
+  const then = d.hourly.temperature_2m[i];
+  const now = d.current.temperature_2m;
+  if (i < 0 || then == null || now == null) return '';
+  const diff = Math.round(now) - Math.round(then);
+  if (diff === 0) return '(gleiche Temperatur wie gestern um diese Zeit)';
+  return `(${Math.abs(diff)}° ${diff > 0 ? 'wärmer' : 'kälter'} als gestern um diese Zeit)`;
+}
+
 function renderCurrent(d) {
   const c = d.current;
   $('#cur-place').textContent = state.loc.name;
@@ -608,6 +664,7 @@ function renderCurrent(d) {
   art.setAttribute('class', 'wi art');
   $('#cur-art').replaceChildren(art);
   $('#cur-temp').textContent = deg(c.temperature_2m);
+  $('#cur-cmp').textContent = yesterdayCmp(d);
   $('#cur-text').textContent = `${wxText(c.weather_code)} · Gefühlt ${deg(c.apparent_temperature)}`;
   const ti = todayIndex(d);
   const mx = d.daily.temperature_2m_max?.[ti], mn = d.daily.temperature_2m_min?.[ti];
@@ -626,6 +683,291 @@ function renderCurrent(d) {
     stat('Luftfeuchte', `${r0(c.relative_humidity_2m)} %`),
     stat('Niederschlag', prob != null ? `${r0(prob)} %` : '–'),
   );
+}
+
+/* ---------- Anzieh-Berater ---------- */
+// Kälteempfinden verschiebt die Schwellen: „friere schnell“ rechnet 3° kälter, „mir ist schnell warm“ 3° wärmer.
+const FEEL = [
+  { id: 'cold', label: 'Friere schnell', off: -3 },
+  { id: 'normal', label: 'Normal', off: 0 },
+  { id: 'warm', label: 'Mir ist schnell warm', off: 3 },
+];
+const feelPref = () => FEEL.find((f) => f.id === store.get(K.feel)) || FEEL[1];
+const FREEZE = new Set([56, 57, 66, 67]);
+
+/** Zeitraum für die Empfehlung: ab jetzt bis 21 Uhr, mindestens 4 und höchstens 15 Stunden. */
+function wearHours(d) {
+  const h = d.hourly;
+  const end = `${locNowKey(d).slice(0, 10)}T21`;
+  const idx = [];
+  // Stundenwerte ab der nächsten vollen Stunde (Niederschlag gilt für die Stunde davor = laufende Stunde)
+  for (let i = nowHourIndex(d) + 1; i < h.time.length && idx.length < 15; i++) {
+    if (idx.length >= 4 && h.time[i].slice(0, 13) > end) break;
+    idx.push(i);
+  }
+  return idx;
+}
+
+/** Regelbasierte Kleidungsempfehlung. Liefert {items, why, span} oder null. */
+function wearAdvice(d) {
+  const h = d.hourly;
+  const idx = wearHours(d);
+  if (!idx.length) return null;
+  const feels = [d.current.apparent_temperature, ...idx.map((i) => h.apparent_temperature[i])].filter((v) => v != null);
+  if (!feels.length) return null;
+  const lo = Math.min(...feels), hi = Math.max(...feels);
+  const off = feelPref().off;
+  const t = lo + off; // maßgeblich ist die kühlste Stunde
+  const items = [];
+  const add = (label) => { if (!items.includes(label)) items.push(label); };
+
+  if (t >= 23) add('T-Shirt');
+  else if (t >= 17) add('T-Shirt oder Hemd');
+  else if (t >= 12) add('Pullover oder leichte Jacke');
+  else if (t >= 6) add('Übergangsjacke');
+  else if (t >= 0) add('Winterjacke');
+  else add('Dicke Winterjacke');
+  if (t >= 20) add('Kurze Hose');
+  if (t < 5) add('Mütze');
+  if (t < 3) add('Handschuhe');
+  if (t < 0) add('Schal');
+  if (hi - lo >= 8) add('Zwiebellook');
+
+  const wet = idx.filter((i) => wetAt(h, i));
+  const mm = wet.reduce((a, i) => a + (h.precipitation[i] || 0), 0);
+  const gust = Math.max(0, ...idx.map((i) => h.wind_gusts_10m?.[i] ?? 0));
+  const why = [`Gefühlt ${deg(lo)} bis ${deg(hi)}`];
+  if (wet.length) {
+    const kind = precipKind(h, wet);
+    const freezing = wet.some((i) => FREEZE.has(h.weather_code[i]));
+    if (kind === 'Schnee' || freezing) { add('Winterschuhe mit Profil'); add('Kapuze'); }
+    else if (gust >= 40) add('Regenjacke mit Kapuze');   // Schirm bei starken Böen unbrauchbar
+    else if (mm < 0.5) add('Jacke mit Kapuze');
+    else add('Regenschirm');
+    if (kind !== 'Schnee' && mm >= 3) add('Wasserfeste Schuhe');
+    why.push(`${kind} ab ca. ${hourOf(h.time[wet[0]], 1)} Uhr${mm >= 0.3 ? ` (${mmTot(mm)} mm)` : ''}`);
+  } else if (Math.max(0, ...idx.map((i) => h.precipitation_probability?.[i] ?? 0)) >= 40) {
+    add('Knirps für alle Fälle');
+    why.push('Schauer möglich');
+  }
+  if (gust >= 40) why.push(`Böen bis ${r0(gust)} km/h${wet.length && !items.includes('Regenschirm') ? ', zu windig für Schirm' : ''}`);
+
+  const uv = Math.max(0, ...idx.map((i) => (h.is_day[i] ? h.uv_index?.[i] ?? 0 : 0)));
+  if (uv >= 3) { add('Sonnenbrille'); add('Sonnencreme'); }
+  if (uv >= 6) add('Kopfbedeckung');
+  if (uv >= 3) why.push(`UV bis ${r0(uv)}`);
+
+  const last = idx[idx.length - 1];
+  const endH = hourOf(h.time[last]);
+  const span = h.time[last].slice(0, 10) === locNowKey(d).slice(0, 10) && endH >= 21
+    ? `Bis ${endH} Uhr` : `Nächste ${idx.length} Stunden`;
+  return { items, why: why.join(' · '), span };
+}
+
+function renderWear(d) {
+  const box = $('#wear');
+  const a = wearAdvice(d);
+  if (!a) { box.replaceChildren(el('p', 'note', 'Keine Daten für eine Empfehlung.')); return; }
+  const head = el('p', 'wear-why');
+  head.append(el('strong', null, `${a.span}: `), a.why);
+  const ul = el('ul', 'wear-items');
+  ul.setAttribute('aria-label', 'Empfohlene Kleidung');
+  a.items.forEach((x) => ul.append(el('li', null, x)));
+  // Kälteempfinden als Umschalter (gespeichert)
+  const pref = feelPref();
+  const grp = el('div', 'seg');
+  grp.setAttribute('role', 'group');
+  grp.setAttribute('aria-label', 'Kälteempfinden');
+  FEEL.forEach((f) => {
+    const b = el('button', null, f.label);
+    b.type = 'button';
+    b.setAttribute('aria-pressed', String(f.id === pref.id));
+    b.addEventListener('click', () => { store.set(K.feel, f.id); renderWear(state.data); $('.seg [aria-pressed="true"]')?.focus(); });
+    grp.append(b);
+  });
+  box.replaceChildren(head, ul, grp);
+}
+
+/* ---------- Morgen-Check fürs Auto ---------- */
+/** Abends (ab 15 Uhr) für morgen früh, frühmorgens (bis 9 Uhr) für heute. Nacht = ab 20 Uhr bzw. jetzt. */
+function carNotice(d) {
+  const h = d.hourly;
+  const nowK = locNowKey(d);
+  const today = nowK.slice(0, 10);
+  const hour = Number(nowK.slice(11, 13));
+  let day, from, label;
+  if (hour < 9) {
+    // Nacht ab 20 Uhr des Vortags: Frost von vor ein paar Stunden kann die Scheiben noch vereist haben
+    day = today;
+    from = `${new Date(Date.parse(`${today}T00:00Z`) - 86400000).toISOString().slice(0, 10)}T20`;
+    label = 'heute früh';
+  }
+  else if (hour >= 15) {
+    day = d.daily.time[todayIndex(d) + 1];
+    if (!day) return null;
+    from = nowK > `${today}T20` ? nowK : `${today}T20`;
+    label = 'morgen früh';
+  } else return null;
+  const morningFrom = `${day}T06` > nowK ? `${day}T06` : nowK, to = `${day}T09`;
+  const night = [], morning = [];
+  h.time.forEach((t, i) => {
+    const k = t.slice(0, 13);
+    if (k > from && k <= to) night.push(i);          // Werte der Stunde VOR dem Zeitstempel
+    if (k > morningFrom && k <= to) morning.push(i);
+  });
+  if (!morning.length) return null;
+  const tmin = Math.min(...night.map((i) => h.temperature_2m[i] ?? Infinity));
+  const smin = Math.min(...night.map((i) => h.soil_temperature_0cm?.[i] ?? Infinity));
+  const tMorning = Math.min(...morning.map((i) => h.temperature_2m[i] ?? Infinity));
+  const clear = night.some((i) => (h.weather_code[i] ?? 99) <= 1);
+  const wetNight = night.filter((i) => (h.precipitation?.[i] ?? 0) >= 0.1);
+  const snow = wetNight.some((i) => SNOW.has(h.weather_code[i]));
+  const freeze = night.some((i) => FREEZE.has(h.weather_code[i]));
+  const fog = morning.some((i) => h.weather_code[i] === 45 || h.weather_code[i] === 48);
+  const mm = wetNight.reduce((a, i) => a + (h.precipitation[i] || 0), 0);
+  const items = [];
+
+  if (freeze) items.push('Glatteis durch gefrierenden Regen: Fahrt wenn möglich verschieben.');
+  if (snow) items.push('Schnee vom Auto räumen: Besen einpacken, 10 Minuten mehr einplanen.');
+  const ice = tmin <= 0 || smin <= 0 || (tmin <= 3 && clear);
+  if (tmin <= -5) items.push(`Scheiben stark vereist: Eiskratzer und Enteiser${snow ? '' : ', 10 Minuten mehr einplanen'}.`);
+  else if (ice) items.push('Scheiben kratzen einplanen: etwa 5 Minuten mehr.');
+  if (!snow && !freeze && mm >= 0.2 && (smin <= 0 || tMorning <= 0)) items.push('Überfrierende Nässe: Glätte auf Straßen und Brücken möglich.');
+  else if (snow) items.push('Schneeglätte möglich.');
+  if (fog) items.push(h.weather_code.some((c, i) => morning.includes(i) && c === 48)
+    ? 'Reifnebel: schlechte Sicht und Glätte möglich.' : 'Nebel: Abblendlicht an, mehr Abstand.');
+  if (!items.length) return null;
+
+  const box = el('div', 'notice car');
+  if (ice) box.dataset.frost = '1'; // ersetzt dann den allgemeinen Frosthinweis
+  const sub = Number.isFinite(tmin) ? ` · tiefster Wert ${deg(tmin)}` : '';
+  box.append(el('strong', null, `Auto-Check ${label}${sub}`));
+  const ul = el('ul');
+  items.forEach((x) => ul.append(el('li', null, x)));
+  box.append(ul);
+  return box;
+}
+
+/* ---------- Pollen und Luftqualität ---------- */
+// Belastungsklassen (Tagesmittel, Pollen/m³) nach MeteoSchweiz; Erle, Beifuß, Ambrosia und Olive als Näherung.
+const POLLEN_INFO = {
+  alder_pollen: { name: 'Erle', lim: [1, 10, 70, 250] },
+  birch_pollen: { name: 'Birke', lim: [1, 11, 70, 300] },
+  grass_pollen: { name: 'Gräser', lim: [1, 20, 50, 150] },
+  mugwort_pollen: { name: 'Beifuß', lim: [1, 6, 15, 50] },
+  ragweed_pollen: { name: 'Ambrosia', lim: [1, 6, 11, 40] },
+  olive_pollen: { name: 'Olive', lim: [1, 20, 50, 200] },
+};
+const POLLEN_LVL = ['keine', 'gering', 'mäßig', 'stark', 'sehr stark'];
+// Europäischer Luftqualitätsindex (EAQI) nach Open-Meteo-Bändern
+const AQI_LVL = [
+  { max: 20, name: 'Gut' }, { max: 40, name: 'Ordentlich' }, { max: 60, name: 'Mäßig' },
+  { max: 80, name: 'Schlecht' }, { max: 100, name: 'Sehr schlecht' }, { max: Infinity, name: 'Extrem schlecht' },
+];
+const aqiLevel = (v) => AQI_LVL.findIndex((x) => v <= x.max);
+const pollenLevel = (v, lim) => (v == null ? -1 : lim.filter((x) => v >= x).length);
+
+/** Gruppiert stündliche Luftwerte nach Tag: [{iso, mean{v}, max{v}}]. */
+function airDays(a) {
+  const days = new Map();
+  a.hourly.time.forEach((t, i) => {
+    const iso = t.slice(0, 10);
+    if (!days.has(iso)) days.set(iso, { iso, rows: [] });
+    days.get(iso).rows.push(i);
+  });
+  return [...days.values()].map(({ iso, rows }) => {
+    const mean = {}, max = {};
+    for (const v of AIR_VARS) {
+      const xs = rows.map((i) => a.hourly[v]?.[i]).filter((x) => x != null);
+      mean[v] = xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : null;
+      max[v] = xs.length ? Math.max(...xs) : null;
+    }
+    return { iso, mean, max };
+  });
+}
+
+function renderAir(d) {
+  const box = $('#panel-air');
+  const a = state.air;
+  if (!a) {
+    box.replaceChildren(el('p', 'note', state.airFailed ? 'Pollen- und Luftdaten sind gerade nicht abrufbar.' : 'Lade Pollen- und Luftdaten …'));
+    return;
+  }
+  const today = locNowKey(d).slice(0, 10);
+  const days = airDays(a).filter((x) => x.iso >= today).slice(0, 4);
+  if (!days.length) {
+    box.replaceChildren(el('p', 'note', 'Die gespeicherten Pollen- und Luftdaten sind veraltet. Bitte aktualisieren.'));
+    return;
+  }
+  const out = [];
+  if (state.airFailed && state.airAt) out.push(el('p', 'note', `Aktualisierung fehlgeschlagen – angezeigt: Stand ${fmtStamp.format(new Date(state.airAt))}.`));
+
+  // Pollen: Tabelle Art × Tag
+  const pol = el('section', 'sec air-sec');
+  pol.append(el('h2', 'sec-title', 'Pollenflug'));
+  const known = POLLEN.filter((v) => days.some((x) => x.mean[v] != null));
+  if (!known.length) {
+    pol.append(el('p', 'note', 'Für diesen Ort gibt es keine Pollendaten (nur Europa).'));
+  } else {
+    const shown = known.filter((v) => v !== 'olive_pollen' || days.some((x) => x.mean[v] >= 1));
+    const any = shown.some((v) => days.some((x) => pollenLevel(x.mean[v], POLLEN_INFO[v].lim) > 0));
+    if (!any) pol.append(el('p', 'note', 'Zurzeit kein Pollenflug der erfassten Arten.'));
+    const tbl = el('table', 'pollen');
+    const thead = el('tr');
+    thead.append(el('th', null, ''));
+    days.forEach((x) => { const th = el('th', null, dayLabel(d, x.iso)); th.scope = 'col'; thead.append(th); });
+    tbl.append(thead);
+    shown.forEach((v) => {
+      const tr = el('tr');
+      const th = el('th', null, POLLEN_INFO[v].name);
+      th.scope = 'row';
+      tr.append(th);
+      days.forEach((x) => {
+        const lvl = pollenLevel(x.mean[v], POLLEN_INFO[v].lim);
+        const td = el('td');
+        const meter = el('span', `lvl lvl-p${Math.max(lvl, 0)}`);
+        for (let k = 1; k <= 4; k++) meter.append(el('i', k <= lvl ? 'on' : null));
+        td.append(meter, el('small', null, lvl < 0 ? '–' : POLLEN_LVL[lvl]));
+        tr.append(td);
+      });
+      tbl.append(tr);
+    });
+    pol.append(tbl);
+    pol.append(el('p', 'note', 'Modellwerte (Tagesmittel), keine Messung. Hasel und Esche werden nicht erfasst.'));
+  }
+  out.push(pol);
+
+  // Luftqualität: aktueller Index, Schadstoffe, Tagesmaxima
+  const aq = el('section', 'sec air-sec');
+  aq.append(el('h2', 'sec-title', 'Luftqualität'));
+  const c = a.current;
+  if (c?.european_aqi != null) {
+    const lvl = aqiLevel(c.european_aqi);
+    const card = el('div', 'aqi');
+    const big = el('p', 'aqi-now');
+    big.append(el('span', `dot aqi-${lvl}`), el('strong', null, AQI_LVL[lvl].name), el('span', 'aqi-val', ` · Index ${r0(c.european_aqi)}`));
+    const stats = el('div', 'stats');
+    [['Feinstaub PM2,5', c.pm2_5], ['Feinstaub PM10', c.pm10], ['Stickstoffdioxid', c.nitrogen_dioxide], ['Ozon', c.ozone]].forEach(([lbl, v]) => {
+      const st = el('div', 'stat');
+      st.append(el('span', 'lbl', lbl), el('span', 'val', v != null ? `${r0(v)} µg/m³` : '–'));
+      stats.append(st);
+    });
+    card.append(big, stats);
+    aq.append(card);
+  }
+  const ul = el('ul', 'list aqi-days');
+  days.forEach((x) => {
+    const v = x.max.european_aqi;
+    if (v == null) return;
+    const lvl = aqiLevel(v);
+    const li = el('li');
+    li.append(el('span', 'd', dayLabel(d, x.iso)), el('span', `dot aqi-${lvl}`), el('span', null, `${AQI_LVL[lvl].name} (max. ${r0(v)})`));
+    ul.append(li);
+  });
+  if (ul.childElementCount) aq.append(ul);
+  aq.append(el('p', 'note', 'Europäischer Luftqualitätsindex (EAQI): 0–20 gut … über 100 extrem schlecht.'));
+  out.push(aq);
+  box.replaceChildren(...out);
 }
 
 /* ---------- Hinweise: Warnungen, Niederschlag, Frost ---------- */
@@ -763,9 +1105,11 @@ function renderNotices(d) {
   }
   const pr = precipNotice(d);
   if (pr) out.push(notice('rain', pr));
-  // Eigener Frosthinweis entfällt, wenn der DWD ohnehin vor Frost warnt
-  const fr = active.some((w) => w.event.includes('FROST')) ? null : frostNotice(d);
+  const car = carNotice(d);
+  // Eigener Frosthinweis entfällt, wenn der DWD ohnehin vor Frost warnt oder der Auto-Check die Nacht abdeckt
+  const fr = car?.dataset.frost || active.some((w) => w.event.includes('FROST')) ? null : frostNotice(d);
   if (fr) out.push(notice('frost', fr));
+  if (car) out.push(car);
   box.replaceChildren(...out);
   box.hidden = !out.length;
 }
@@ -959,6 +1303,9 @@ function init() {
     state.fetchedAt = cached.fetchedAt || 0;
     state.warnings = Array.isArray(cached.warnings) ? cached.warnings : [];
     state.warnAt = cached.warnAt || 0;
+    // Luftdaten nur übernehmen, solange sie frisch genug sind (sonst „jetzt“-Werte von vor Tagen)
+    state.air = cached.air?.hourly && Date.now() - (cached.airAt || 0) < AIR_MAX_AGE_MS ? cached.air : null;
+    state.airAt = cached.airAt || 0;
   }
 
   $('.empty-icon').replaceChildren(icon(2, 1, true));
