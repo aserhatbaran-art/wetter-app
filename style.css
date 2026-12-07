@@ -135,18 +135,21 @@ html, body { overscroll-behavior-y: contain; } /* Browser-eigenes Pull-to-Refres
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* Aktuell: Kachel mit Himmelsverlauf (img/hero.webp, 1080×608) und leichtem Schatten, Wetterillustration im Hintergrund.
-   Weißer Schleier über dem Bild hält dunkle Schrift gut lesbar; Neben- und Akzenttexte werden in der Kachel dunkel. */
+   Dunkelblauer Schleier über dem Bild (Nutzerwunsch: dunkler, weiße Schrift); Text-Tokens werden in der Kachel hell. */
 .now {
+  --schleier: color-mix(in srgb, color-mix(in srgb, var(--primaer-flaeche) 60%, var(--hintergrund-dunkel)) 70%, transparent);
   position: relative; overflow: hidden; isolation: isolate; padding: var(--s3) var(--s2) var(--s2);
   background:
-    linear-gradient(color-mix(in srgb, var(--hintergrund) 35%, transparent), color-mix(in srgb, var(--hintergrund) 35%, transparent)),
+    linear-gradient(var(--schleier), var(--schleier)),
     url("img/hero.webp") center / cover no-repeat,
-    var(--toenung);
-  border: 1px solid var(--rahmen); border-radius: var(--r); text-align: center;
-  box-shadow: 0 4px 16px color-mix(in srgb, var(--hintergrund-dunkel) 8%, transparent);
-  --text: color-mix(in srgb, var(--ueberschrift) 80%, transparent);
-  --akzent-text: var(--ueberschrift);
-  --rahmen: color-mix(in srgb, var(--hintergrund) 55%, transparent);
+    var(--primaer-flaeche);
+  border: 0; border-radius: var(--r); text-align: center;
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--hintergrund-dunkel) 18%, transparent);
+  color: var(--auf-primaerflaeche);
+  text-shadow: 0 1px 2px color-mix(in srgb, var(--hintergrund-dunkel) 30%, transparent);
+  --text: var(--auf-primaerflaeche); /* Nebentexte ebenfalls weiß: bei 90 % Deckkraft läge der Kontrast auf hellen Bildstellen unter 4,5:1 */
+  --akzent-text: var(--auf-primaerflaeche);
+  --rahmen: color-mix(in srgb, var(--auf-primaerflaeche) 30%, transparent);
 }
 .now-art { position: absolute; z-index: -1; top: -18px; right: -26px; opacity: .45; pointer-events: none; }
 .now-art .wi.art { width: 150px; height: 150px; }

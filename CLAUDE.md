@@ -42,4 +42,4 @@ Zweck: Schlanke, installierbare Wetter-Webapp für Android mit Tagesablauf, 7 un
 - Pollen/Luft: `air-quality-api.open-meteo.com` (CAMS, Pollen nur Europa, max. 4 Tage, keine Hasel/Esche), parallel zur Vorhersage nachgereicht; Pollenklassen nach MeteoSchweiz (Birke, Gräser belegt, übrige Näherung); Quellenvermerk Copernicus im Footer muss bleiben
 - `uv_index` liefert nur best_match (ECMWF IFS nicht) → ab übermorgen springt `mergeModels()` auf best_match zurück
 - Anzieh-Berater ist regelbasiert (`wearAdvice`), Kälteempfinden in `localStorage` `wx.feel` (±3°)
-- Hero-Kachel überschreibt `--text`, `--akzent-text`, `--rahmen` lokal (dunkle Schrift auf Himmelsbild)
+- Hero-Kachel: dunkelblauer Schleier über dem Bild, weiße Schrift; überschreibt `--text`, `--akzent-text`, `--rahmen` lokal
