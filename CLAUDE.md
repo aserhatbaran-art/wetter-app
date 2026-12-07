@@ -41,5 +41,6 @@ Zweck: Schlanke, installierbare Wetter-Webapp für Android mit Tagesablauf, 7 un
 - `past_days=1`: daily/hourly beginnen gestern → Indizes nie fest annehmen, immer `todayIndex()`/`nowHourIndex()`; Modellwechsel in `mergeModels()` über `current.time`
 - Pollen/Luft: `air-quality-api.open-meteo.com` (CAMS, Pollen nur Europa, max. 4 Tage, keine Hasel/Esche), parallel zur Vorhersage nachgereicht; Pollenklassen nach MeteoSchweiz (Birke, Gräser belegt, übrige Näherung); Quellenvermerk Copernicus im Footer muss bleiben
 - `uv_index` liefert nur best_match (ECMWF IFS nicht) → ab übermorgen springt `mergeModels()` auf best_match zurück
-- Anzieh-Berater ist regelbasiert (`wearAdvice`), Kälteempfinden in `localStorage` `wx.feel` (±3°)
+- Anzieh-Berater ist regelbasiert (`wearAdvice`, Stufen `WEAR_TOPS` in 4°-Schritten), Kälteempfinden in `localStorage` `wx.feel` (±4°, muss mindestens eine Stufe verschieben)
+- Kleidungs-/Auto-Icons: Inline-SVG aus `cicon()`/`CI` in `app.js` (24er-Raster), Farben über `.ci .f-*`/`.s-*` in `style.css`
 - Hero-Kachel: dunkelblauer Schleier über dem Bild, weiße Schrift; überschreibt `--text`, `--akzent-text`, `--rahmen` lokal

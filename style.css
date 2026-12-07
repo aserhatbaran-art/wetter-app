@@ -28,6 +28,10 @@
   --ic-cloud: #B7C7F2;
   --ic-cloud2: #8099DE;
   --ic-snow: #7C98F0;
+  /* Kleidungs- und Auto-Icons (Illustrationen) */
+  --ic-rot: #E5484D;
+  --ic-gruen: #3FA66B;
+  --ic-braun: #9A6B4F;
   --dwd-1: #F5C400;
   --dwd-2: #FB8C00;
   --dwd-3: #E53935;
@@ -177,9 +181,11 @@ html, body { overscroll-behavior-y: contain; } /* Browser-eigenes Pull-to-Refres
 .notice.warn p { margin: var(--s1) 0 0; }
 .notice.warn .instr { color: var(--text); }
 .notice.car { border-color: var(--toenung); border-left-color: var(--primaer); background: var(--toenung); }
-.notice.car strong { display: block; font-weight: 700; }
-.notice.car ul { margin: 4px 0 0; padding-left: 1.2em; }
-.notice.car li + li { margin-top: 2px; }
+.notice.car strong { display: flex; align-items: center; gap: var(--s1); font-weight: 700; }
+.notice.car ul { list-style: none; margin: var(--s1) 0 0; padding: 0; }
+.notice.car li { display: flex; align-items: flex-start; gap: var(--s1); }
+.notice.car li + li { margin-top: 6px; }
+.notice.car li .ci { margin-top: -1px; }
 .lvl-1 { border-left-color: var(--dwd-1); }
 .lvl-2 { border-left-color: var(--dwd-2); }
 .lvl-3 { border-left-color: var(--dwd-3); }
@@ -259,10 +265,34 @@ html, body { overscroll-behavior-y: contain; } /* Browser-eigenes Pull-to-Refres
 .wear-why { margin: 0; color: var(--text); font-size: var(--fs-label); line-height: 1.35; }
 .wear-why strong { color: var(--ueberschrift); }
 .wear-items { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 12px 0 0; padding: 0; }
-.wear-items li { padding: 6px 12px; border-radius: var(--pill); background: var(--toenung); color: var(--ueberschrift); font-weight: 600; line-height: 1.3; }
+.wear-items li { display: flex; align-items: center; gap: 6px; padding: 5px 12px 5px 8px; border-radius: var(--pill); background: var(--toenung); color: var(--ueberschrift); font-weight: 600; line-height: 1.3; }
 .seg { display: flex; gap: 4px; margin-top: var(--s2); padding: 3px; border-radius: var(--pill); background: var(--hintergrund-alt); }
 .seg button { flex: 1; min-height: 40px; padding: 4px 6px; border: 0; border-radius: var(--pill); background: none; color: var(--text); font-size: var(--fs-small); font-weight: 600; line-height: 1.2; }
 .seg button[aria-pressed="true"] { background: var(--hintergrund); color: var(--ueberschrift); box-shadow: 0 1px 3px color-mix(in srgb, var(--hintergrund-dunkel) 15%, transparent); }
+
+/* Kleidungs- und Auto-Icons (24er-Raster, Inline-SVG aus cicon() in app.js) */
+.ci { flex: none; display: block; width: 22px; height: 22px; overflow: visible; fill: none; stroke: none; }
+.ci [class*="s-"] { fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.ci .f-orange { fill: var(--sekundaer); }
+.ci .f-hellorange { fill: var(--temp-warm); }
+.ci .f-rot { fill: var(--ic-rot); }
+.ci .f-gruen { fill: var(--ic-gruen); }
+.ci .f-blau { fill: var(--primaer); }
+.ci .f-hblau { fill: var(--temp-kalt); }
+.ci .f-wolke { fill: var(--ic-cloud2); }
+.ci .f-gelb { fill: var(--ic-sun); }
+.ci .f-braun { fill: var(--ic-braun); }
+.ci .f-dunkel { fill: var(--ueberschrift); }
+.ci .f-weiss { fill: var(--hintergrund); }
+.ci .f-warn { fill: var(--dwd-2); }
+.ci .f-gefahr { fill: var(--dwd-3); }
+.ci .s-weiss { stroke: var(--hintergrund); }
+.ci .s-dunkel { stroke: var(--ueberschrift); }
+.ci .s-rot { stroke: var(--ic-rot); }
+.ci .s-eis { stroke: var(--ic-snow); stroke-width: 2; }
+.ci .s-hblau { stroke: var(--temp-kalt); stroke-width: 2; }
+.ci .s-wolke { stroke: var(--ic-cloud2); stroke-width: 2; }
+.ci .s-grau { stroke: var(--text); stroke-width: 2; }
 
 /* Pollen und Luftqualität */
 .air-sec:first-child { margin-top: var(--s1); }

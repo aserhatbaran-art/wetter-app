@@ -685,12 +685,68 @@ function renderCurrent(d) {
   );
 }
 
+/* ---------- Icons für Kleidung und Auto-Check ---------- */
+// Farbige Inline-SVGs im 24er-Raster; Farben über .f-* (Füllung) und .s-* (Linie) in style.css.
+const SLEEVE = 'M8.5 3 4.5 5 2 18.5l3 .5 2-8.5V21h10V10.5l2 8.5 3-.5L19.5 5l-4-2c-.6 1.6-1.9 2.5-3.5 2.5S9.1 4.6 8.5 3z';
+const TRIANGLE = 'M12 3 22 20.5H2z';
+const CAR = 'M3 17V13.5l2-4.5a2 2 0 0 1 1.8-1.2h10.4a2 2 0 0 1 1.8 1.2l2 4.5V17a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z';
+const P = (d, cls) => ['path', { d }, cls];
+const CI = {
+  tshirt: [P('M8.5 3 3 6l2 4.5 2.5-1.2V21h9V9.3l2.5 1.2L21 6l-5.5-3c-.6 1.6-1.9 2.5-3.5 2.5S9.1 4.6 8.5 3z', 'f-orange')],
+  longsleeve: [P(SLEEVE, 'f-hellorange')],
+  sweater: [P(SLEEVE, 'f-rot'), P('M7 18.5h10', 's-weiss')],
+  jacket: [P(SLEEVE, 'f-gruen'), P('M12 5.6V21', 's-weiss')],
+  puffer: [P(SLEEVE, 'f-hblau'), P('M7 10.5h10M7 14h10M7 17.5h10', 's-weiss')],
+  thick: [P(SLEEVE, 'f-blau'), P('M7 10.5h10M7 14h10M7 17.5h10M12 5.6V21', 's-weiss')],
+  thermo: [P('M7 3h10l-.8 18h-3.4L12 10l-.8 11H7.8z', 'f-wolke')],
+  shorts: [P('M5 4h14l1.2 12.5h-6.4L12 10l-1.8 6.5H3.8z', 'f-hblau')],
+  beanie: [P('M4.5 17a7.5 7.5 0 0 1 15 0z', 'f-rot'), ['rect', { x: 3.5, y: 16, width: 17, height: 4.5, rx: 1.5 }, 'f-rot'],
+    P('M6 18.2h12', 's-weiss'), ['circle', { cx: 12, cy: 7.5, r: 2.2 }, 'f-gelb']],
+  gloves: [P('M9 17v-4.4l-2.4-2.4a1.6 1.6 0 0 1 2.3-2.3l.6.6V6.5a3.5 3.5 0 0 1 7 0V17z', 'f-orange'),
+    ['rect', { x: 8.5, y: 16.5, width: 8, height: 4.5, rx: 1 }, 'f-braun']],
+  scarf: [P('M5 6.5C5 5 6.5 4 12 4s7 1 7 2.5V9c0 1-1.5 2-7 2s-7-1-7-2z', 'f-rot'), P('M13 10h4l1 10h-4z', 'f-rot'),
+    P('M14.2 14h3.4M14.6 17h3.4', 's-weiss')],
+  socks: [P('M9 3h6v9.5l3.2 3a2.8 2.8 0 0 1-3.9 4l-5.3-4.8z', 'f-gelb'), P('M9.5 6.5h5', 's-rot')],
+  boots: [P('M6 3h7v10.5l5.5 2.3A2.5 2.5 0 0 1 20 18v2H6z', 'f-braun'), P('M6 20.5h14', 's-dunkel')],
+  umbrella: [P('M2.5 12.5a9.5 9.5 0 0 1 19 0z', 'f-blau'), P('M12 12.5v6.2a2 2 0 0 1-4 0M12 3V1.8', 's-dunkel')],
+  hood: [P('M7.4 7 4.5 8 2 19.5l3 .5 2-7.5V21h10v-8.5l2 7.5 3-.5L19.5 8l-2.9-1z', 'f-gelb'),
+    P('M12 1.8a4.8 4.8 0 0 0-4.8 4.8V9h9.6V6.6A4.8 4.8 0 0 0 12 1.8z', 'f-gelb'),
+    P('M12 4a2.5 2.5 0 0 0-2.5 2.5V9h5V6.5A2.5 2.5 0 0 0 12 4z', 'f-weiss'), P('M12 11v10', 's-dunkel')],
+  sunglasses: [P('M2 9h8v2.5A3.5 3.5 0 0 1 6.5 15h-1A3.5 3.5 0 0 1 2 11.5zM14 9h8v2.5a3.5 3.5 0 0 1-3.5 3.5h-1a3.5 3.5 0 0 1-3.5-3.5z', 'f-dunkel'),
+    P('M10 10.2c1.3-.8 2.7-.8 4 0', 's-dunkel')],
+  sunscreen: [P('M7.5 8h9l-1.5 13h-6z', 'f-gelb'), ['rect', { x: 9.5, y: 3.5, width: 5, height: 4.5, rx: 1 }, 'f-orange'],
+    ['circle', { cx: 12, cy: 14, r: 2 }, 'f-orange']],
+  cap: [P('M4 15.5a8 8 0 0 1 16 0z', 'f-hblau'), ['rect', { x: 2.5, y: 15, width: 19, height: 2.6, rx: 1.3 }, 'f-blau']],
+  layers: [P('M12 3 21 8l-9 5-9-5z', 'f-blau'), P('M3.5 12 12 16.7 20.5 12', 's-hblau'), P('M3.5 16 12 20.7 20.5 16', 's-wolke')],
+  // Auto-Check
+  ice: [P('M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9.5 3.8 12 6l2.5-2.2M9.5 20.2 12 18l2.5 2.2', 's-eis')],
+  car: [P(CAR, 'f-blau'), P('M6.3 12.3l1.3-3h8.8l1.3 3z', 'f-weiss'),
+    ['circle', { cx: 7.5, cy: 18, r: 2 }, 'f-dunkel'], ['circle', { cx: 16.5, cy: 18, r: 2 }, 'f-dunkel']],
+  carsnow: [P(CAR, 'f-blau'), P('M6.3 12.3l1.3-3h8.8l1.3 3z', 'f-weiss'),
+    ['circle', { cx: 7.5, cy: 18, r: 2 }, 'f-dunkel'], ['circle', { cx: 16.5, cy: 18, r: 2 }, 'f-dunkel'],
+    P('M5.8 7.8c-.3-1.4.9-2.6 2.3-2.3.5-1.2 2-1.8 3.2-1.2 1-.9 2.7-.8 3.5.3 1.4-.2 2.7.9 2.9 2.4.2.3.2.6.1.8z', 'f-weiss s-eis')],
+  warn: [P(TRIANGLE, 'f-warn'), P('M12 9.5v5.3', 's-weiss'), ['circle', { cx: 12, cy: 17.6, r: 1.2 }, 'f-weiss']],
+  danger: [P(TRIANGLE, 'f-gefahr'), P('M12 9.5v5.3', 's-weiss'), ['circle', { cx: 12, cy: 17.6, r: 1.2 }, 'f-weiss']],
+  fog: [P('M4 8h16M2 12h20M4 16h16M7 20h10', 's-grau')],
+};
+function cicon(key) {
+  const svg = sv('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, 'ci');
+  for (const [tag, attrs, cls] of CI[key] || []) svg.append(sv(tag, attrs, cls));
+  return svg;
+}
+/** Listeneintrag mit Icon und Text. */
+function iconItem(k, text) {
+  const li = el('li');
+  li.append(cicon(k), el('span', null, text));
+  return li;
+}
+
 /* ---------- Anzieh-Berater ---------- */
-// Kälteempfinden verschiebt die Schwellen: „friere schnell“ rechnet 3° kälter, „mir ist schnell warm“ 3° wärmer.
+// Kälteempfinden verschiebt die Schwellen: „friere schnell“ rechnet 4° kälter, „mir ist schnell warm“ 4° wärmer.
 const FEEL = [
-  { id: 'cold', label: 'Friere schnell', off: -3 },
+  { id: 'cold', label: 'Friere schnell', off: -4 },
   { id: 'normal', label: 'Normal', off: 0 },
-  { id: 'warm', label: 'Mir ist schnell warm', off: 3 },
+  { id: 'warm', label: 'Mir ist schnell warm', off: 4 },
 ];
 const feelPref = () => FEEL.find((f) => f.id === store.get(K.feel)) || FEEL[1];
 const FREEZE = new Set([56, 57, 66, 67]);
@@ -708,7 +764,23 @@ function wearHours(d) {
   return idx;
 }
 
-/** Regelbasierte Kleidungsempfehlung. Liefert {items, why, span} oder null. */
+/*
+ * Kleidungsstufen nach gefühlter Temperatur t der kühlsten Stunde (inkl. Kälteempfinden), in 4°-Schritten,
+ * damit „friere schnell“ / „mir ist schnell warm“ (±4°) die Empfehlung sichtbar verschiebt.
+ */
+const WEAR_TOPS = [
+  { min: 25, items: [['tshirt', 'T-Shirt'], ['shorts', 'Kurze Hose']] },
+  { min: 20, items: [['tshirt', 'T-Shirt'], ['shorts', 'Kurze oder leichte Hose']] },
+  { min: 16, items: [['longsleeve', 'Langarmshirt oder T-Shirt mit dünner Jacke']] },
+  { min: 12, items: [['sweater', 'Pullover'], ['jacket', 'Leichte Jacke']] },
+  { min: 8, items: [['jacket', 'Übergangsjacke'], ['sweater', 'Pullover']] },
+  { min: 4, items: [['puffer', 'Winterjacke']] },
+  { min: -2, items: [['puffer', 'Winterjacke'], ['sweater', 'Pullover oder Fleece darunter']] },
+  { min: -8, items: [['thick', 'Dicke Winterjacke'], ['sweater', 'Fleece darunter']] },
+  { min: -Infinity, items: [['thick', 'Dicke Winterjacke'], ['sweater', 'Fleece darunter'], ['thermo', 'Thermo-Unterwäsche']] },
+];
+
+/** Regelbasierte Kleidungsempfehlung. Liefert {items: [[icon, text]], why, span} oder null. */
 function wearAdvice(d) {
   const h = d.hourly;
   const idx = wearHours(d);
@@ -719,42 +791,41 @@ function wearAdvice(d) {
   const off = feelPref().off;
   const t = lo + off; // maßgeblich ist die kühlste Stunde
   const items = [];
-  const add = (label) => { if (!items.includes(label)) items.push(label); };
+  const add = (k, text) => { if (!items.some((x) => x[1] === text)) items.push([k, text]); };
 
-  if (t >= 23) add('T-Shirt');
-  else if (t >= 17) add('T-Shirt oder Hemd');
-  else if (t >= 12) add('Pullover oder leichte Jacke');
-  else if (t >= 6) add('Übergangsjacke');
-  else if (t >= 0) add('Winterjacke');
-  else add('Dicke Winterjacke');
-  if (t >= 20) add('Kurze Hose');
-  if (t < 5) add('Mütze');
-  if (t < 3) add('Handschuhe');
-  if (t < 0) add('Schal');
-  if (hi - lo >= 8) add('Zwiebellook');
+  WEAR_TOPS.find((s) => t >= s.min).items.forEach(([k, text]) => add(k, text));
+  if (t < 6) add('beanie', 'Mütze');
+  if (t < -5) add('gloves', 'Gefütterte Handschuhe');
+  else if (t < 4) add('gloves', 'Handschuhe');
+  if (t < 2) add('scarf', 'Schal');
+  if (t < -2) add('socks', 'Warme Socken');
+  if (hi - lo >= 8) add('layers', 'Zwiebellook');
 
   const wet = idx.filter((i) => wetAt(h, i));
   const mm = wet.reduce((a, i) => a + (h.precipitation[i] || 0), 0);
   const gust = Math.max(0, ...idx.map((i) => h.wind_gusts_10m?.[i] ?? 0));
   const why = [`Gefühlt ${deg(lo)} bis ${deg(hi)}`];
+  if (off) why.push(`für dich wie ${deg(t)}`);
+  let shoes = t < -4 ? 'Gefütterte Schuhe' : null;
   if (wet.length) {
     const kind = precipKind(h, wet);
     const freezing = wet.some((i) => FREEZE.has(h.weather_code[i]));
-    if (kind === 'Schnee' || freezing) { add('Winterschuhe mit Profil'); add('Kapuze'); }
-    else if (gust >= 40) add('Regenjacke mit Kapuze');   // Schirm bei starken Böen unbrauchbar
-    else if (mm < 0.5) add('Jacke mit Kapuze');
-    else add('Regenschirm');
-    if (kind !== 'Schnee' && mm >= 3) add('Wasserfeste Schuhe');
+    if (kind === 'Schnee' || freezing) { shoes = 'Winterschuhe mit Profil'; add('hood', 'Jacke mit Kapuze'); }
+    else if (gust >= 40) add('hood', 'Regenjacke mit Kapuze'); // Schirm bei starken Böen unbrauchbar
+    else if (mm < 0.5) add('hood', 'Jacke mit Kapuze');
+    else add('umbrella', 'Regenschirm');
+    if (kind !== 'Schnee' && !freezing && mm >= 3) shoes = shoes ? 'Gefütterte, wasserfeste Schuhe' : 'Wasserfeste Schuhe';
     why.push(`${kind} ab ca. ${hourOf(h.time[wet[0]], 1)} Uhr${mm >= 0.3 ? ` (${mmTot(mm)} mm)` : ''}`);
   } else if (Math.max(0, ...idx.map((i) => h.precipitation_probability?.[i] ?? 0)) >= 40) {
-    add('Knirps für alle Fälle');
+    add('umbrella', 'Knirps für alle Fälle');
     why.push('Schauer möglich');
   }
-  if (gust >= 40) why.push(`Böen bis ${r0(gust)} km/h${wet.length && !items.includes('Regenschirm') ? ', zu windig für Schirm' : ''}`);
+  if (shoes) add('boots', shoes);
+  if (gust >= 40) why.push(`Böen bis ${r0(gust)} km/h${wet.length && !items.some((x) => x[0] === 'umbrella') ? ', zu windig für Schirm' : ''}`);
 
   const uv = Math.max(0, ...idx.map((i) => (h.is_day[i] ? h.uv_index?.[i] ?? 0 : 0)));
-  if (uv >= 3) { add('Sonnenbrille'); add('Sonnencreme'); }
-  if (uv >= 6) add('Kopfbedeckung');
+  if (uv >= 3) { add('sunglasses', 'Sonnenbrille'); add('sunscreen', 'Sonnencreme'); }
+  if (uv >= 6) add('cap', 'Kopfbedeckung');
   if (uv >= 3) why.push(`UV bis ${r0(uv)}`);
 
   const last = idx[idx.length - 1];
@@ -772,7 +843,7 @@ function renderWear(d) {
   head.append(el('strong', null, `${a.span}: `), a.why);
   const ul = el('ul', 'wear-items');
   ul.setAttribute('aria-label', 'Empfohlene Kleidung');
-  a.items.forEach((x) => ul.append(el('li', null, x)));
+  a.items.forEach(([k, text]) => ul.append(iconItem(k, text)));
   // Kälteempfinden als Umschalter (gespeichert)
   const pref = feelPref();
   const grp = el('div', 'seg');
@@ -827,24 +898,25 @@ function carNotice(d) {
   const mm = wetNight.reduce((a, i) => a + (h.precipitation[i] || 0), 0);
   const items = [];
 
-  if (freeze) items.push('Glatteis durch gefrierenden Regen: Fahrt wenn möglich verschieben.');
-  if (snow) items.push('Schnee vom Auto räumen: Besen einpacken, 10 Minuten mehr einplanen.');
+  if (freeze) items.push(['danger', 'Glatteis durch gefrierenden Regen: Fahrt wenn möglich verschieben.']);
+  if (snow) items.push(['carsnow', 'Schnee vom Auto räumen: Besen einpacken, 10 Minuten mehr einplanen.']);
   const ice = tmin <= 0 || smin <= 0 || (tmin <= 3 && clear);
-  if (tmin <= -5) items.push(`Scheiben stark vereist: Eiskratzer und Enteiser${snow ? '' : ', 10 Minuten mehr einplanen'}.`);
-  else if (ice) items.push('Scheiben kratzen einplanen: etwa 5 Minuten mehr.');
-  if (!snow && !freeze && mm >= 0.2 && (smin <= 0 || tMorning <= 0)) items.push('Überfrierende Nässe: Glätte auf Straßen und Brücken möglich.');
-  else if (snow) items.push('Schneeglätte möglich.');
-  if (fog) items.push(h.weather_code.some((c, i) => morning.includes(i) && c === 48)
-    ? 'Reifnebel: schlechte Sicht und Glätte möglich.' : 'Nebel: Abblendlicht an, mehr Abstand.');
+  if (tmin <= -5) items.push(['ice', `Scheiben stark vereist: Eiskratzer und Enteiser${snow ? '' : ', 10 Minuten mehr einplanen'}.`]);
+  else if (ice) items.push(['ice', 'Scheiben kratzen einplanen: etwa 5 Minuten mehr.']);
+  if (!snow && !freeze && mm >= 0.2 && (smin <= 0 || tMorning <= 0)) items.push(['warn', 'Überfrierende Nässe: Glätte auf Straßen und Brücken möglich.']);
+  else if (snow) items.push(['warn', 'Schneeglätte möglich.']);
+  if (fog) items.push(['fog', morning.some((i) => h.weather_code[i] === 48)
+    ? 'Reifnebel: schlechte Sicht und Glätte möglich.' : 'Nebel: Abblendlicht an, mehr Abstand.']);
   if (!items.length) return null;
 
   const box = el('div', 'notice car');
   if (ice) box.dataset.frost = '1'; // ersetzt dann den allgemeinen Frosthinweis
   const sub = Number.isFinite(tmin) ? ` · tiefster Wert ${deg(tmin)}` : '';
-  box.append(el('strong', null, `Auto-Check ${label}${sub}`));
+  const title = el('strong');
+  title.append(cicon('car'), el('span', null, `Auto-Check ${label}${sub}`));
   const ul = el('ul');
-  items.forEach((x) => ul.append(el('li', null, x)));
-  box.append(ul);
+  items.forEach(([k, text]) => ul.append(iconItem(k, text)));
+  box.append(title, ul);
   return box;
 }
 
