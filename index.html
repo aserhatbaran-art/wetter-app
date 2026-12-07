@@ -47,7 +47,7 @@
 
     <p id="status" class="status" role="status" aria-live="polite"></p>
 
-    <!-- Tab „Heute“: Tagesübersicht (aktuell, Hinweise) und Tagesablauf -->
+    <!-- Tab „Heute“: aktuell, Hinweise/Warnungen, Tagesablauf, Anzieh-Berater -->
     <section id="panel-today" role="tabpanel" aria-labelledby="tab-today" hidden>
       <section class="now" aria-label="Aktuelles Wetter">
         <span id="cur-art" class="now-art" aria-hidden="true"></span>
@@ -61,14 +61,14 @@
 
       <section id="notices" class="notices" aria-label="Hinweise und Warnungen" hidden></section>
 
-      <section class="sec" aria-labelledby="wear-title">
-        <h2 id="wear-title" class="sec-title">Was anziehen?</h2>
-        <div id="wear" class="wear"></div>
-      </section>
-
       <section class="sec" aria-labelledby="day-title">
         <h2 id="day-title" class="sec-title">Tagesablauf</h2>
         <div id="day-panel"></div>
+      </section>
+
+      <section class="sec" aria-labelledby="wear-title">
+        <h2 id="wear-title" class="sec-title">Was anziehen?</h2>
+        <div id="wear" class="wear"></div>
       </section>
     </section>
 
